@@ -1,15 +1,9 @@
 <?php
+
 namespace App\Core;
 
 class UploadPaths
 {
-    public static function baseDir(array $config): string
-    {
-        $dir = $config['uploads']['dir'] ?? '';
-        $fallback = self::joinBase('storage/uploads');
-        return self::normalize($dir, $fallback);
-    }
-
     public static function mediaDir(array $config): string
     {
         $dir = $config['uploads']['media_dir'] ?? '';
@@ -18,6 +12,26 @@ class UploadPaths
         }
         $fallback = self::joinBase('storage/uploads/media');
         return self::normalize($dir, $fallback);
+    }
+
+    public static function baseDir(array $config): string
+    {
+        $dir = $config['uploads']['dir'] ?? '';
+        $fallback = self::joinBase('storage/uploads');
+        return self::normalize($dir, $fallback);
+    }
+
+    private static function joinBase(string $relative): string
+    {
+        return rtrim(self::basePath(), '/') . '/' . ltrim($relative, '/');
+    }
+
+    private static function basePath(): string
+    {
+        if (defined('BASE_PATH')) {
+            return BASE_PATH;
+        }
+        return dirname(__DIR__, 2);
     }
 
     private static function normalize(string $path, string $fallback): string
@@ -30,19 +44,6 @@ class UploadPaths
             $path = rtrim(self::basePath(), '/') . '/' . ltrim($path, '/');
         }
         return $path;
-    }
-
-    private static function basePath(): string
-    {
-        if (defined('BASE_PATH')) {
-            return BASE_PATH;
-        }
-        return dirname(__DIR__, 2);
-    }
-
-    private static function joinBase(string $relative): string
-    {
-        return rtrim(self::basePath(), '/') . '/' . ltrim($relative, '/');
     }
 
     private static function isAbsolute(string $path): bool

@@ -1,20 +1,21 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\LastSeenService;
+use App\Core\LogContext;
+use App\Core\Logger;
+use App\Core\MediaLifecycleService;
 use App\Core\MessageAttachmentService;
 use App\Core\MessageMediaService;
-use App\Core\MessageReceiptService;
 use App\Core\MessageReactionService;
-use App\Core\MediaLifecycleService;
-use App\Core\LastSeenService;
+use App\Core\MessageReceiptService;
+use App\Core\RateLimiter;
 use App\Core\Request;
 use App\Core\Response;
-use App\Core\RateLimiter;
 use App\Core\Validator;
-use App\Core\Logger;
-use App\Core\LogContext;
 
 class MessageController
 {
@@ -22,13 +23,13 @@ class MessageController
     {
         $user = Auth::requireUser($config);
         LastSeenService::touch($config, (int)$user['id']);
-        $conversationId = (int) Request::param('conversation_id', 0);
+        $conversationId = (int)Request::param('conversation_id', 0);
         if ($conversationId <= 0) {
             Response::json(['ok' => false, 'error' => 'گفتگو نامعتبر است.'], 422);
         }
-        $limit = (int) Request::param('limit', 30);
+        $limit = (int)Request::param('limit', 30);
         $limit = max(1, min(100, $limit));
-        $beforeId = (int) Request::param('before_id', 0);
+        $beforeId = (int)Request::param('before_id', 0);
 
         $pdo = Database::pdo();
         $check = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE id = ? AND (user_one_id = ? OR user_two_id = ?) LIMIT 1');
@@ -270,6 +271,44 @@ class MessageController
         }
 
         Response::json(['ok' => true, 'data' => ['message_id' => $messageId]]);
+    }
+
+    private static function guardWrite(array $config, string $endpoint, int $userId): void
+    {
+        self::enforceBodyLimit($config, $endpoint);
+        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
+            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        }
+        RateLimiter::hitEndpoint($config, $endpoint, $userId);
+    }
+
+    private static function enforceBodyLimit(array $config, string $endpoint): void
+    {
+        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
+        if ($max <= 0) {
+            return;
+        }
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        }
+    }
+
+    private static function enforceArrayLimit(array $config, string $key, array $items): void
+    {
+        $max = (int)($config['rate_limits']['max_array_items'][$key] ?? 0);
+        if ($max <= 0) {
+            return;
+        }
+        if (count($items) > $max) {
+            Response::json(['ok' => false, 'error' => 'تعداد آیتم‌های درخواست بیش از حد مجاز است.'], 422);
+        }
+    }
+
+    private static function isUniqueViolation(\PDOException $e): bool
+    {
+        $sqlState = (string)$e->getCode();
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+        return $sqlState === '23000' || $driverCode === 1062;
     }
 
     public static function ack(array $config): void
@@ -637,42 +676,6 @@ class MessageController
         Response::json(MessageReactionService::summary($config, $messageId, (int)$user['id']));
     }
 
-    public static function removeReaction(array $config, int $messageId): void
-    {
-        $user = Auth::requireUser($config);
-        if ($messageId <= 0) {
-            Response::json(['ok' => false, 'error' => 'پیام نامعتبر است.'], 422);
-        }
-        $pdo = Database::pdo();
-        $message = self::requireMessageAccess($pdo, $config, $messageId, (int)$user['id']);
-        if (!$message) {
-            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
-        }
-        $stmt = $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'message_reactions WHERE message_id = ? AND user_id = ?');
-        $stmt->execute([$messageId, $user['id']]);
-        Response::json(MessageReactionService::summary($config, $messageId, (int)$user['id']));
-    }
-
-    public static function reactions(array $config, int $messageId): void
-    {
-        $user = Auth::requireUser($config);
-        if ($messageId <= 0) {
-            Response::json(['ok' => false, 'error' => 'پیام نامعتبر است.'], 422);
-        }
-        $pdo = Database::pdo();
-        $message = self::requireMessageAccess($pdo, $config, $messageId, (int)$user['id']);
-        if (!$message) {
-            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
-        }
-        $emoji = Request::param('emoji', null);
-        $limit = (int)Request::param('limit', 20);
-        $result = MessageReactionService::summary($config, $messageId, (int)$user['id'], $emoji, $limit);
-        if (!$result['ok']) {
-            Response::json(['ok' => false, 'error' => $result['error']], 422);
-        }
-        Response::json($result);
-    }
-
     private static function requireMessageAccess($pdo, array $config, int $messageId, int $userId): ?array
     {
         $stmt = $pdo->prepare('SELECT m.id, m.conversation_id, m.group_id, m.is_deleted_for_all,
@@ -709,41 +712,39 @@ class MessageController
         return $row;
     }
 
-    private static function enforceBodyLimit(array $config, string $endpoint): void
+    public static function removeReaction(array $config, int $messageId): void
     {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
+        $user = Auth::requireUser($config);
+        if ($messageId <= 0) {
+            Response::json(['ok' => false, 'error' => 'پیام نامعتبر است.'], 422);
         }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        $pdo = Database::pdo();
+        $message = self::requireMessageAccess($pdo, $config, $messageId, (int)$user['id']);
+        if (!$message) {
+            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
         }
+        $stmt = $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'message_reactions WHERE message_id = ? AND user_id = ?');
+        $stmt->execute([$messageId, $user['id']]);
+        Response::json(MessageReactionService::summary($config, $messageId, (int)$user['id']));
     }
 
-    private static function enforceArrayLimit(array $config, string $key, array $items): void
+    public static function reactions(array $config, int $messageId): void
     {
-        $max = (int)($config['rate_limits']['max_array_items'][$key] ?? 0);
-        if ($max <= 0) {
-            return;
+        $user = Auth::requireUser($config);
+        if ($messageId <= 0) {
+            Response::json(['ok' => false, 'error' => 'پیام نامعتبر است.'], 422);
         }
-        if (count($items) > $max) {
-            Response::json(['ok' => false, 'error' => 'تعداد آیتم‌های درخواست بیش از حد مجاز است.'], 422);
+        $pdo = Database::pdo();
+        $message = self::requireMessageAccess($pdo, $config, $messageId, (int)$user['id']);
+        if (!$message) {
+            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
         }
-    }
-
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
-    {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        $emoji = Request::param('emoji', null);
+        $limit = (int)Request::param('limit', 20);
+        $result = MessageReactionService::summary($config, $messageId, (int)$user['id'], $emoji, $limit);
+        if (!$result['ok']) {
+            Response::json(['ok' => false, 'error' => $result['error']], 422);
         }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
-    }
-
-    private static function isUniqueViolation(\PDOException $e): bool
-    {
-        $sqlState = (string)$e->getCode();
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-        return $sqlState === '23000' || $driverCode === 1062;
+        Response::json($result);
     }
 }

@@ -5,9 +5,9 @@ declare(strict_types=1);
 
 $repoRoot = dirname(__DIR__);
 $scanDirs = [
-    $repoRoot . '/public',
-    $repoRoot . '/app',
-    $repoRoot . '/config',
+        $repoRoot . '/public',
+        $repoRoot . '/app',
+        $repoRoot . '/config',
 ];
 
 $textExtensions = ['php', 'js', 'css', 'html', 'htm', 'json', 'txt'];
@@ -21,7 +21,7 @@ foreach ($scanDirs as $dir) {
     }
 
     $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
     );
 
     foreach ($iterator as $fileInfo) {
@@ -64,10 +64,10 @@ foreach ($scanDirs as $dir) {
             $line = substr_count(substr($content, 0, (int)$offset), "\n") + 1;
             $snippet = $lines[$line - 1] ?? '';
             $violations[] = [
-                'file' => $relative,
-                'line' => $line,
-                'url' => $candidate,
-                'snippet' => trim($snippet),
+                    'file' => $relative,
+                    'line' => $line,
+                    'url' => $candidate,
+                    'snippet' => trim($snippet),
             ];
         }
     }
@@ -77,11 +77,11 @@ if ($violations) {
     fwrite(STDERR, "Offline compliance check failed. External URLs found:\n\n");
     foreach ($violations as $violation) {
         fwrite(STDERR, sprintf(
-            "%s:%d\n  URL: %s\n  Snippet: %s\n\n",
-            $violation['file'],
-            $violation['line'],
-            $violation['url'],
-            $violation['snippet']
+                "%s:%d\n  URL: %s\n  Snippet: %s\n\n",
+                $violation['file'],
+                $violation['line'],
+                $violation['url'],
+                $violation['snippet']
         ));
     }
     exit(1);

@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class LastSeenService
@@ -50,11 +51,6 @@ class LastSeenService
         ];
     }
 
-    public static function validPrivacy(?string $value): bool
-    {
-        return self::normalizePrivacy($value) !== null;
-    }
-
     public static function normalizePrivacy(?string $value): ?string
     {
         if (!is_string($value)) {
@@ -65,6 +61,15 @@ class LastSeenService
             return null;
         }
         return $normalized;
+    }
+
+    private static function parseUtc(?string $value): ?\DateTimeImmutable
+    {
+        if (!$value) {
+            return null;
+        }
+        $dt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, new \DateTimeZone('UTC'));
+        return $dt ?: null;
     }
 
     private static function formatExact(\DateTimeImmutable $utc, array $config): string
@@ -109,12 +114,8 @@ class LastSeenService
         return 'last seen a long time ago';
     }
 
-    private static function parseUtc(?string $value): ?\DateTimeImmutable
+    public static function validPrivacy(?string $value): bool
     {
-        if (!$value) {
-            return null;
-        }
-        $dt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, new \DateTimeZone('UTC'));
-        return $dt ?: null;
+        return self::normalizePrivacy($value) !== null;
     }
 }

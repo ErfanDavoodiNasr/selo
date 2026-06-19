@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class LogContext
@@ -21,59 +22,6 @@ class LogContext
         $uri = $_SERVER['REQUEST_URI'] ?? '';
         self::$path = $uri !== '' ? (parse_url($uri, PHP_URL_PATH) ?: $uri) : null;
         self::$ip = self::resolveClientIp();
-    }
-
-    public static function setIsApi(bool $isApi): void
-    {
-        self::$isApi = $isApi;
-    }
-
-    public static function isApi(): bool
-    {
-        return self::$isApi;
-    }
-
-    public static function setUserId(?int $userId): void
-    {
-        self::$userId = $userId;
-    }
-
-    public static function getUserId(): ?int
-    {
-        return self::$userId;
-    }
-
-    public static function getRequestId(): string
-    {
-        return self::$requestId ?: '-';
-    }
-
-    public static function getStartTime(): float
-    {
-        return self::$startTime;
-    }
-
-    public static function getDurationMs(): int
-    {
-        if (!self::$startTime) {
-            return 0;
-        }
-        return (int)round((microtime(true) - self::$startTime) * 1000);
-    }
-
-    public static function getMethod(): ?string
-    {
-        return self::$method;
-    }
-
-    public static function getPath(): ?string
-    {
-        return self::$path;
-    }
-
-    public static function getIp(): ?string
-    {
-        return self::$ip;
     }
 
     private static function resolveClientIp(): string
@@ -107,6 +55,11 @@ class LogContext
         return $remoteAddr;
     }
 
+    private static function isValidIp(string $ip): bool
+    {
+        return $ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false;
+    }
+
     private static function isTrustedProxy(string $ip): bool
     {
         $raw = trim((string)getenv('SELO_TRUSTED_PROXIES'));
@@ -117,9 +70,57 @@ class LogContext
         return in_array($ip, $proxies, true);
     }
 
-    private static function isValidIp(string $ip): bool
+    public static function isApi(): bool
     {
-        return $ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false;
+        return self::$isApi;
+    }
+
+    public static function setIsApi(bool $isApi): void
+    {
+        self::$isApi = $isApi;
+    }
+
+    public static function getUserId(): ?int
+    {
+        return self::$userId;
+    }
+
+    public static function setUserId(?int $userId): void
+    {
+        self::$userId = $userId;
+    }
+
+    public static function getRequestId(): string
+    {
+        return self::$requestId ?: '-';
+    }
+
+    public static function getStartTime(): float
+    {
+        return self::$startTime;
+    }
+
+    public static function getDurationMs(): int
+    {
+        if (!self::$startTime) {
+            return 0;
+        }
+        return (int)round((microtime(true) - self::$startTime) * 1000);
+    }
+
+    public static function getMethod(): ?string
+    {
+        return self::$method;
+    }
+
+    public static function getPath(): ?string
+    {
+        return self::$path;
+    }
+
+    public static function getIp(): ?string
+    {
+        return self::$ip;
     }
 
     public static function markResponseLogged(): void

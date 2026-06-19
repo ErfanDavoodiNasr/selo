@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 use Throwable;
@@ -41,9 +42,80 @@ class Logger
         self::log('DEBUG', $message, $context, $channel);
     }
 
-    public static function info(string $message, array $context = [], string $channel = 'app'): void
+    private static function log(string $levelName, string $message, array $context, string $channel, bool $forceErrorLog = false): void
     {
-        self::log('INFO', $message, $context, $channel);
+        if (!self::$initialized || self::$handling) {
+            return;
+        }
+        $levelValue = self::$levelMap[$levelName] ?? self::$levelMap['INFO'];
+        $shouldWriteApp = $levelValue >= self::$level;
+        $shouldWriteError = $forceErrorLog || $levelValue >= self::$levelMap['ERROR'];
+        if (!$shouldWriteApp && !$shouldWriteError) {
+            return;
+        }
+
+        self::$handling = true;
+        try {
+            $line = self::formatLine($levelName, $channel, $message, $context);
+            if ($shouldWriteApp && self::$appFile) {
+                LogRotator::append(self::$appFile, $line, self::$maxBytes, self::$maxFiles);
+            }
+            if ($shouldWriteError && self::$errorFile) {
+                LogRotator::append(self::$errorFile, $line, self::$maxBytes, self::$maxFiles);
+            }
+        } catch (Throwable $e) {
+            // ignore logging failures
+        }
+        self::$handling = false;
+    }
+
+    private static function formatLine(string $level, string $channel, string $message, array $context): string
+    {
+        $status = $context['status'] ?? null;
+        $durMs = $context['dur_ms'] ?? null;
+        unset($context['status'], $context['dur_ms']);
+
+        $timestamp = date('Y-m-d H:i:s');
+        $rid = LogContext::getRequestId();
+        $uid = LogContext::getUserId();
+        $ip = LogContext::getIp();
+        $method = LogContext::getMethod();
+        $path = LogContext::getPath();
+
+        $parts = [
+            '[' . $timestamp . ']',
+            'LEVEL=' . $level,
+            'CHANNEL=' . $channel,
+            'RID=' . ($rid ?: '-'),
+            'UID=' . ($uid !== null ? $uid : '-'),
+            'IP=' . ($ip ?: '-'),
+        ];
+        if ($method) {
+            $parts[] = 'METHOD=' . $method;
+        }
+        if ($path) {
+            $parts[] = 'PATH=' . $path;
+        }
+        if ($status !== null) {
+            $parts[] = 'STATUS=' . (int)$status;
+        }
+        if ($durMs !== null) {
+            $parts[] = 'DUR_MS=' . (int)$durMs;
+        }
+
+        $msg = LogSanitizer::escape(LogSanitizer::sanitizeMessage($message));
+        $parts[] = 'MSG="' . $msg . '"';
+
+        $ctxPairs = [];
+        $cleanContext = LogSanitizer::sanitizeContext($context);
+        foreach ($cleanContext as $key => $value) {
+            $ctxPairs[] = $key . '=' . $value;
+        }
+        $ctx = $ctxPairs ? implode(' ', $ctxPairs) : '-';
+        $ctx = LogSanitizer::escape(LogSanitizer::sanitizeMessage($ctx));
+        $parts[] = 'CTX="' . $ctx . '"';
+
+        return implode(' ', $parts);
     }
 
     public static function warn(string $message, array $context = [], string $channel = 'app'): void
@@ -139,79 +211,8 @@ class Logger
         return implode('>', $parts);
     }
 
-    private static function log(string $levelName, string $message, array $context, string $channel, bool $forceErrorLog = false): void
+    public static function info(string $message, array $context = [], string $channel = 'app'): void
     {
-        if (!self::$initialized || self::$handling) {
-            return;
-        }
-        $levelValue = self::$levelMap[$levelName] ?? self::$levelMap['INFO'];
-        $shouldWriteApp = $levelValue >= self::$level;
-        $shouldWriteError = $forceErrorLog || $levelValue >= self::$levelMap['ERROR'];
-        if (!$shouldWriteApp && !$shouldWriteError) {
-            return;
-        }
-
-        self::$handling = true;
-        try {
-            $line = self::formatLine($levelName, $channel, $message, $context);
-            if ($shouldWriteApp && self::$appFile) {
-                LogRotator::append(self::$appFile, $line, self::$maxBytes, self::$maxFiles);
-            }
-            if ($shouldWriteError && self::$errorFile) {
-                LogRotator::append(self::$errorFile, $line, self::$maxBytes, self::$maxFiles);
-            }
-        } catch (Throwable $e) {
-            // ignore logging failures
-        }
-        self::$handling = false;
-    }
-
-    private static function formatLine(string $level, string $channel, string $message, array $context): string
-    {
-        $status = $context['status'] ?? null;
-        $durMs = $context['dur_ms'] ?? null;
-        unset($context['status'], $context['dur_ms']);
-
-        $timestamp = date('Y-m-d H:i:s');
-        $rid = LogContext::getRequestId();
-        $uid = LogContext::getUserId();
-        $ip = LogContext::getIp();
-        $method = LogContext::getMethod();
-        $path = LogContext::getPath();
-
-        $parts = [
-            '[' . $timestamp . ']',
-            'LEVEL=' . $level,
-            'CHANNEL=' . $channel,
-            'RID=' . ($rid ?: '-'),
-            'UID=' . ($uid !== null ? $uid : '-'),
-            'IP=' . ($ip ?: '-'),
-        ];
-        if ($method) {
-            $parts[] = 'METHOD=' . $method;
-        }
-        if ($path) {
-            $parts[] = 'PATH=' . $path;
-        }
-        if ($status !== null) {
-            $parts[] = 'STATUS=' . (int)$status;
-        }
-        if ($durMs !== null) {
-            $parts[] = 'DUR_MS=' . (int)$durMs;
-        }
-
-        $msg = LogSanitizer::escape(LogSanitizer::sanitizeMessage($message));
-        $parts[] = 'MSG="' . $msg . '"';
-
-        $ctxPairs = [];
-        $cleanContext = LogSanitizer::sanitizeContext($context);
-        foreach ($cleanContext as $key => $value) {
-            $ctxPairs[] = $key . '=' . $value;
-        }
-        $ctx = $ctxPairs ? implode(' ', $ctxPairs) : '-';
-        $ctx = LogSanitizer::escape(LogSanitizer::sanitizeMessage($ctx));
-        $parts[] = 'CTX="' . $ctx . '"';
-
-        return implode(' ', $parts);
+        self::log('INFO', $message, $context, $channel);
     }
 }

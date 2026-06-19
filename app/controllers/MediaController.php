@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
@@ -186,17 +187,6 @@ class MediaController
         exit;
     }
 
-    private static function safeFilename(string $name): string
-    {
-        $name = str_replace(["\0", "\r", "\n"], '', $name);
-        $name = trim($name);
-        if ($name === '') {
-            return 'file';
-        }
-        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
-        return $safe !== '' ? $safe : 'file';
-    }
-
     private static function buildContentDisposition(string $disposition, string $originalName, string $storedName, string $mime): string
     {
         $name = $originalName !== '' ? $originalName : 'file';
@@ -246,5 +236,16 @@ class MediaController
             'application/x-zip-compressed' => 'zip',
         ];
         return $map[$mime] ?? '';
+    }
+
+    private static function safeFilename(string $name): string
+    {
+        $name = str_replace(["\0", "\r", "\n"], '', $name);
+        $name = trim($name);
+        if ($name === '') {
+            return 'file';
+        }
+        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
+        return $safe !== '' ? $safe : 'file';
     }
 }

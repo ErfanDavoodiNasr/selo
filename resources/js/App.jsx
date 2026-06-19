@@ -1,4 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import EmojiPicker, {Emoji, EmojiStyle, Theme} from 'emoji-picker-react';
+import emojiRegex from 'emoji-regex';
 
 const config = window.SELO_CONFIG || {};
 const basePath = (config.basePath || '').replace(/\/$/, '');
@@ -84,11 +86,13 @@ function initials(name = '?') {
 }
 
 function chatTitle(chat) {
+    if (chat?.chat_type === 'saved') return 'پیام‌های ذخیره‌شده';
     return chat?.chat_type === 'group' ? chat.title : chat?.other_name || 'گفتگو';
 }
 
 function chatSubtitle(chat) {
     if (!chat) return 'یک گفتگو را انتخاب کنید';
+    if (chat.chat_type === 'saved') return 'فضای شخصی شما';
     if (chat.chat_type === 'group') {
         const onlineStr = chat.online_count > 0 ? ` (${chat.online_count} آنلاین)` : '';
         return `${chat.members_count || 0} عضو${onlineStr}`;
@@ -96,17 +100,50 @@ function chatSubtitle(chat) {
     return chat.status_text || `@${chat.other_username}`;
 }
 
+function isDirectLike(chat) {
+    return chat?.chat_type === 'direct' || chat?.chat_type === 'saved';
+}
+
+function generateStrongPassword() {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnopqrstuvwxyz';
+    const digits = '23456789';
+    const symbols = '!@#$%^&*_-+=?';
+    const all = upper + lower + digits + symbols;
+    const bytes = new Uint32Array(18);
+    crypto.getRandomValues(bytes);
+    const chars = [
+        upper[bytes[0] % upper.length],
+        lower[bytes[1] % lower.length],
+        digits[bytes[2] % digits.length],
+        symbols[bytes[3] % symbols.length],
+        ...Array.from(bytes.slice(4), (value) => all[value % all.length]),
+    ];
+    return chars.sort(() => crypto.getRandomValues(new Uint32Array(1))[0] - 2147483648).join('');
+}
+
 function AuthScreen({onAuthenticated}) {
     const [mode, setMode] = useState('login');
     const [form, setForm] = useState({});
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [generatedPassword, setGeneratedPassword] = useState('');
+    const [passwordSaved, setPasswordSaved] = useState(false);
 
-    const update = (event) => setForm((current) => ({...current, [event.target.name]: event.target.value}));
+    const update = (event) => {
+        if (event.target.name === 'password') {
+            setPasswordSaved(false);
+        }
+        setForm((current) => ({...current, [event.target.name]: event.target.value}));
+    };
 
     async function submit(event) {
         event.preventDefault();
         setError('');
+        if (mode === 'register' && generatedPassword && form.password === generatedPassword && !passwordSaved) {
+            setError('قبل از ثبت‌نام تایید کنید که رمز عبور تولید شده را ذخیره کرده‌اید.');
+            return;
+        }
         setLoading(true);
         try {
             const path = mode === 'login' ? '/login' : '/register';
@@ -125,6 +162,13 @@ function AuthScreen({onAuthenticated}) {
         } finally {
             setLoading(false);
         }
+    }
+
+    function makePassword() {
+        const password = generateStrongPassword();
+        setGeneratedPassword(password);
+        setPasswordSaved(false);
+        setForm((current) => ({...current, password}));
     }
 
     return (
@@ -150,7 +194,7 @@ function AuthScreen({onAuthenticated}) {
                     {mode === 'register' && (
                         <>
                             <label>نام کامل<input name="full_name" autoComplete="name" required
-                                                   onChange={update}/></label>
+                                                  onChange={update}/></label>
                             <label>نام کاربری<input name="username" autoComplete="username" dir="ltr" required
                                                     onChange={update}/></label>
                             <label>ایمیل Gmail<input name="email" type="email" autoComplete="email" dir="ltr" required
@@ -162,8 +206,26 @@ function AuthScreen({onAuthenticated}) {
                                                          onChange={update}/></label>
                     )}
                     <label>رمز عبور<input name="password" type="password"
+                                          value={form.password || ''}
                                           autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required
                                           onChange={update}/></label>
+                    {mode === 'register' && (
+                        <div className="password-tools">
+                            <button type="button" className="tool-btn subtle" onClick={makePassword}>
+                                <Icon name="password"/> تولید رمز قوی
+                            </button>
+                            {generatedPassword && form.password === generatedPassword && (
+                                <>
+                                    <code className="password-preview" dir="ltr">{generatedPassword}</code>
+                                    <label className="confirm-check">
+                                        <input type="checkbox" checked={passwordSaved}
+                                               onChange={(e) => setPasswordSaved(e.target.checked)}/>
+                                        <span>این رمز را در جای امن ذخیره کردم.</span>
+                                    </label>
+                                </>
+                            )}
+                        </div>
+                    )}
                     {error && <div className="form-error" role="alert">{error}</div>}
                     <button className="primary-btn" type="submit"
                             disabled={loading}>{loading ? 'در حال پردازش...' : mode === 'login' ? 'ورود' : 'ساخت حساب'}</button>
@@ -177,6 +239,17 @@ function Icon({name}) {
     return <span className="material-symbols-rounded" aria-hidden="true">{name}</span>;
 }
 
+function messagePreview(message) {
+    if (!message) return '';
+    if (message.body) return message.body;
+    const media = message.media || message.attachments?.[0]?.media;
+    if (media?.original_name) return media.original_name;
+    if (message.type === 'voice') return 'پیام صوتی';
+    if (message.type === 'photo') return 'عکس';
+    if (message.type === 'video') return 'ویدیو';
+    return 'پیام';
+}
+
 // Swiper-like carousel component for viewing multiple profile pictures
 function PhotoCarousel({photos, fallbackName}) {
     const [index, setIndex] = useState(0);
@@ -184,7 +257,8 @@ function PhotoCarousel({photos, fallbackName}) {
     if (!photos || photos.length === 0) {
         return (
             <div className="avatar-carousel">
-                <div className="brand-mark large" style={{width:'100%', height:'100%', borderRadius:'0', fontSize:'5rem'}}>
+                <div className="brand-mark large"
+                     style={{width: '100%', height: '100%', borderRadius: '0', fontSize: '5rem'}}>
                     {initials(fallbackName)}
                 </div>
             </div>
@@ -196,14 +270,16 @@ function PhotoCarousel({photos, fallbackName}) {
 
     return (
         <div className="avatar-carousel">
-            <img src={photoUrl} alt="پروفایل" className="carousel-img" />
+            <img src={photoUrl} alt="پروفایل" className="carousel-img"/>
             {photos.length > 1 && (
                 <>
-                    <button type="button" className="carousel-ctrl prev" onClick={() => setIndex((index + 1) % photos.length)}>
-                        <Icon name="chevron_right" />
+                    <button type="button" className="carousel-ctrl prev"
+                            onClick={() => setIndex((index + 1) % photos.length)}>
+                        <Icon name="chevron_right"/>
                     </button>
-                    <button type="button" className="carousel-ctrl next" onClick={() => setIndex((index - 1 + photos.length) % photos.length)}>
-                        <Icon name="chevron_left" />
+                    <button type="button" className="carousel-ctrl next"
+                            onClick={() => setIndex((index - 1 + photos.length) % photos.length)}>
+                        <Icon name="chevron_left"/>
                     </button>
                     <div className="carousel-dots">
                         {photos.map((_, i) => (
@@ -231,7 +307,14 @@ function Sidebar({
                      onSelectChat,
                      onStartChat,
                      onOpenSettings,
+                     onOpenSaved,
                  }) {
+    const [filter, setFilter] = useState('all');
+    const visibleChats = chats.filter((chat) => {
+        if (filter === 'direct') return chat.chat_type === 'direct' || chat.chat_type === 'saved';
+        if (filter === 'group') return chat.chat_type === 'group';
+        return true;
+    });
     const activePhotoUrl = user?.active_photo_id
         ? `${basePath}/photo.php?id=${user.active_photo_id}&thumb=1`
         : null;
@@ -244,7 +327,7 @@ function Sidebar({
                 </button>
                 <div className="account-chip" style={{cursor: 'pointer'}} onClick={onOpenSettings}>
                     {activePhotoUrl ? (
-                        <img src={activePhotoUrl} className="avatar" style={{objectFit: 'cover'}} alt="پروفایل" />
+                        <img src={activePhotoUrl} className="avatar" style={{objectFit: 'cover'}} alt="پروفایل"/>
                     ) : (
                         <div className="avatar">{initials(user?.full_name)}</div>
                     )}
@@ -263,6 +346,18 @@ function Sidebar({
                 </div>
             </div>
 
+            <div className="chat-filters">
+                <button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>همه
+                    چت‌ها
+                </button>
+                <button type="button" className={filter === 'direct' ? 'active' : ''}
+                        onClick={() => setFilter('direct')}>خصوصی
+                </button>
+                <button type="button" className={filter === 'group' ? 'active' : ''}
+                        onClick={() => setFilter('group')}>گروه‌ها
+                </button>
+            </div>
+
             {searchResults.length > 0 && (
                 <div className="search-results">
                     {searchResults.map((result) => {
@@ -272,7 +367,8 @@ function Sidebar({
                         return (
                             <button key={result.id} type="button" onClick={() => onStartChat(result)}>
                                 {avatarUrl ? (
-                                    <img src={avatarUrl} className="avatar small" style={{objectFit: 'cover'}} alt="پروفایل" />
+                                    <img src={avatarUrl} className="avatar small" style={{objectFit: 'cover'}}
+                                         alt="پروفایل"/>
                                 ) : (
                                     <span className="avatar small">{initials(result.full_name)}</span>
                                 )}
@@ -287,8 +383,17 @@ function Sidebar({
             )}
 
             <div className="chat-list" role="listbox" aria-label="گفتگوها">
-                {chats.map((chat) => {
-                    const avatarUrl = chat.chat_type === 'group'
+                {visibleChats.filter(c => c.chat_type === 'saved').length === 0 && (filter === 'all' || filter === 'direct') && (
+                    <button type="button" className="chat-item" onClick={onOpenSaved}>
+                        <span className="avatar" style={{background: 'var(--blue)'}}><Icon name="bookmark"/></span>
+                        <span className="chat-copy">
+                            <span className="chat-row"><strong>پیام‌های ذخیره‌شده</strong></span>
+                            <span className="chat-row muted"><span>یادداشت‌ها و فایل‌های شخصی</span></span>
+                        </span>
+                    </button>
+                )}
+                {visibleChats.map((chat) => {
+                    const avatarUrl = chat.chat_type === 'group' || chat.chat_type === 'saved'
                         ? null
                         : (chat.other_photo ? `${basePath}/photo.php?id=${chat.other_photo}&thumb=1` : null);
 
@@ -300,7 +405,8 @@ function Sidebar({
                             onClick={() => onSelectChat(chat)}
                         >
                             {avatarUrl ? (
-                                <img src={avatarUrl} className="avatar" style={{objectFit: 'cover'}} alt={chatTitle(chat)} />
+                                <img src={avatarUrl} className="avatar" style={{objectFit: 'cover'}}
+                                     alt={chatTitle(chat)}/>
                             ) : (
                                 <span className="avatar">{initials(chatTitle(chat))}</span>
                             )}
@@ -317,22 +423,125 @@ function Sidebar({
                         </button>
                     );
                 })}
-                {chats.length === 0 && <div className="empty-list">هنوز گفتگویی ندارید.</div>}
+                {visibleChats.length === 0 && <div className="empty-list">هنوز گفتگویی ندارید.</div>}
             </div>
         </aside>
     );
 }
 
-function MessageBubble({message, currentUserId, onUserClick}) {
+// Parse text to include Apple emojis
+function parseMessageBody(text) {
+    if (!text) return null;
+    const regex = emojiRegex();
+    const parts = [];
+    let lastIndex = 0;
+    let match;
+    let keyCounter = 0;
+    while ((match = regex.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+            parts.push(text.substring(lastIndex, match.index));
+        }
+        // Handle complex emoji unified string
+        let unified = [...match[0]].map(c => c.codePointAt(0).toString(16)).join('-');
+        parts.push(
+            <Emoji key={`emoji-${keyCounter++}`} unified={unified} emojiStyle={EmojiStyle.APPLE} size={22}
+                   getEmojiUrl={(unified) => `${basePath}/emojis/${unified}.png`}/>
+        );
+        lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < text.length) {
+        parts.push(text.substring(lastIndex));
+    }
+    return parts;
+}
+
+function MessageBubble({
+                           message,
+                           currentUserId,
+                           chatType,
+                           onUserClick,
+                           onReply,
+                           onForward,
+                           onPin,
+                           onDeleteMe,
+                           onDeleteAll
+                       }) {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [menuAbove, setMenuAbove] = useState(false);
+    const triggerRef = useRef(null);
     const mine = Number(message.sender_id) === Number(currentUserId);
     const media = message.media || message.attachments?.[0]?.media;
+    const canDeleteForEveryone = mine && chatType !== 'saved';
+
+    function run(action) {
+        setMenuOpen(false);
+        action(message);
+    }
+
+    function toggleMenu() {
+        if (!menuOpen && triggerRef.current) {
+            const rect = triggerRef.current.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            setMenuAbove(spaceBelow < 280);
+        }
+        setMenuOpen((v) => !v);
+    }
+
+    // Close menu on outside click
+    useEffect(() => {
+        if (!menuOpen) return;
+
+        function handleClick(e) {
+            if (triggerRef.current && !triggerRef.current.parentElement.contains(e.target)) {
+                setMenuOpen(false);
+            }
+        }
+
+        document.addEventListener('pointerdown', handleClick);
+        return () => document.removeEventListener('pointerdown', handleClick);
+    }, [menuOpen]);
+
+    // Check if body is ONLY emojis
+    const isOnlyEmojis = message.body && message.body.replace(emojiRegex(), '').trim() === '';
 
     return (
-        <article className={`message ${mine ? 'outgoing' : 'incoming'}`}>
+        <article className={`message ${mine ? 'outgoing' : 'incoming'} ${isOnlyEmojis ? 'only-emojis' : ''}`}>
+            <button ref={triggerRef} type="button" className="message-menu-trigger" title="گزینه‌های پیام"
+                    onClick={toggleMenu}>
+                <Icon name="more_vert"/>
+            </button>
+            {menuOpen && (
+                <div className={`message-menu ${menuAbove ? 'menu-above' : ''}`} role="menu">
+                    <button type="button" role="menuitem" onClick={() => run(onReply)}><Icon
+                        name="reply"/><span>ریپلای</span></button>
+                    <button type="button" role="menuitem" onClick={() => run(onPin)}><Icon name="push_pin"/><span>پین پیام</span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => run(onForward)}><Icon
+                        name="forward"/><span>فوروارد</span></button>
+                    {message.body && (
+                        <button type="button" role="menuitem" onClick={() => {
+                            setMenuOpen(false);
+                            navigator.clipboard?.writeText(message.body);
+                        }}>
+                            <Icon name="content_copy"/><span>کپی متن</span>
+                        </button>
+                    )}
+                    <button type="button" role="menuitem" onClick={() => run(onDeleteMe)}><Icon name="delete"/><span>حذف برای من</span>
+                    </button>
+                    {canDeleteForEveryone && (
+                        <button type="button" role="menuitem" className="danger" onClick={() => run(onDeleteAll)}>
+                            <Icon name="delete_forever"/><span>حذف برای همه</span>
+                        </button>
+                    )}
+                </div>
+            )}
             {!mine && (
                 <div className="sender-name" style={{cursor: 'pointer'}} onClick={() => onUserClick(message.sender_id)}>
                     {message.sender_name}
                 </div>
+            )}
+            {message.forwarded_from_message_id && message.forwarded_from_sender_name && (
+                <div className="forward-preview">فوروارد شده از {message.forwarded_from_sender_name}</div>
             )}
             {message.reply_id && <div className="reply-preview">پاسخ
                 به: {message.reply_body || message.reply_media_name || 'پیام'}</div>}
@@ -368,7 +577,7 @@ function MessageBubble({message, currentUserId, onUserClick}) {
                     )}
                 </div>
             )}
-            {message.body && <p>{message.body}</p>}
+            {message.body && <p className={isOnlyEmojis ? 'jumbo-emoji' : ''}>{parseMessageBody(message.body)}</p>}
             <time>{formatTime(message.created_at)}</time>
         </article>
     );
@@ -387,7 +596,15 @@ function ChatPanel({
                        onSendVoice,
                        onHeaderClick,
                        onUserClick,
-                       uploadsInProgress
+                       uploadsInProgress,
+                       onCancelUpload,
+                       replyTarget,
+                       onClearReply,
+                       forwardTarget,
+                       onClearForward,
+                       onMessageAction,
+                       onDeleteChatForMe,
+                       onDeleteChatForEveryone
                    }) {
     const bottomRef = useRef(null);
     const fileInputRef = useRef(null);
@@ -396,6 +613,8 @@ function ChatPanel({
     const mediaRecorderRef = useRef(null);
     const audioChunksRef = useRef([]);
     const timerRef = useRef(null);
+    const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+    const theme = document.body.dataset.theme === 'dark' ? Theme.DARK : Theme.LIGHT;
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({behavior: 'smooth', block: 'end'});
@@ -446,21 +665,21 @@ function ChatPanel({
     async function startRecording() {
         try {
             const getMedia = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ||
-                             navigator.getUserMedia ||
-                             navigator.webkitGetUserMedia ||
-                             navigator.mozGetUserMedia ||
-                             navigator.msGetUserMedia;
-            
+                navigator.getUserMedia ||
+                navigator.webkitGetUserMedia ||
+                navigator.mozGetUserMedia ||
+                navigator.msGetUserMedia;
+
             if (!getMedia) {
                 alert('مرورگر شما ضبط صدا را پشتیبانی نمی‌کند یا برای استفاده از میکروفون به اتصال امن HTTPS نیاز است.');
                 return;
             }
 
             const stream = navigator.mediaDevices
-                ? await navigator.mediaDevices.getUserMedia({ audio: true })
+                ? await navigator.mediaDevices.getUserMedia({audio: true})
                 : await new Promise((resolve, reject) => {
-                    getMedia.call(navigator, { audio: true }, resolve, reject);
-                  });
+                    getMedia.call(navigator, {audio: true}, resolve, reject);
+                });
 
             audioChunksRef.current = [];
             const mediaRecorder = new MediaRecorder(stream);
@@ -471,8 +690,8 @@ function ChatPanel({
                 }
             };
             mediaRecorder.onstop = async () => {
-                const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-                const file = new File([audioBlob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
+                const audioBlob = new Blob(audioChunksRef.current, {type: 'audio/webm'});
+                const file = new File([audioBlob], `voice-${Date.now()}.webm`, {type: 'audio/webm'});
                 await onSendVoice(file);
                 stream.getTracks().forEach((track) => track.stop());
             };
@@ -488,7 +707,8 @@ function ChatPanel({
         if (send) {
             mediaRecorderRef.current.stop();
         } else {
-            mediaRecorderRef.current.onstop = () => {};
+            mediaRecorderRef.current.onstop = () => {
+            };
             mediaRecorderRef.current.stop();
             mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
         }
@@ -501,7 +721,7 @@ function ChatPanel({
         return `${m}:${s < 10 ? '0' : ''}${s}`;
     };
 
-    const chatAvatarUrl = chat.chat_type === 'group'
+    const chatAvatarUrl = chat.chat_type === 'group' || chat.chat_type === 'saved'
         ? null
         : (chat.other_photo ? `${basePath}/photo.php?id=${chat.other_photo}&thumb=1` : null);
 
@@ -511,9 +731,10 @@ function ChatPanel({
                 <button className="icon-btn back-btn" type="button" onClick={onBack} title="بازگشت">
                     <Icon name="arrow_back"/>
                 </button>
-                <div style={{display:'flex', alignItems:'center', cursor:'pointer', gap:'12px'}} onClick={onHeaderClick}>
+                <div style={{display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '12px'}}
+                     onClick={onHeaderClick}>
                     {chatAvatarUrl ? (
-                        <img src={chatAvatarUrl} className="avatar" style={{objectFit:'cover'}} alt={chatTitle(chat)} />
+                        <img src={chatAvatarUrl} className="avatar" style={{objectFit: 'cover'}} alt={chatTitle(chat)}/>
                     ) : (
                         <div className="avatar">{initials(chatTitle(chat))}</div>
                     )}
@@ -522,28 +743,69 @@ function ChatPanel({
                         <p>{chatSubtitle(chat)}</p>
                     </div>
                 </div>
+                {chat.chat_type === 'direct' || chat.chat_type === 'saved' ? (
+                    <div className="chat-header-actions">
+                        <button className="icon-btn" type="button" title="حذف چت برای من" onClick={onDeleteChatForMe}>
+                            <Icon name="delete"/></button>
+                        {chat.chat_type !== 'saved' && (
+                            <button className="icon-btn danger" type="button" title="حذف چت دو طرفه"
+                                    onClick={onDeleteChatForEveryone}><Icon name="delete_forever"/></button>
+                        )}
+                    </div>
+                ) : null}
             </header>
+
+            {chat.pinned_message_id && (
+                <div className="pinned-bar">
+                    <Icon name="push_pin"/>
+                    <span>{chat.pinned_preview || 'پیام پین شده'}</span>
+                    <button type="button" className="icon-btn" title="برداشتن پین"
+                            onClick={() => onMessageAction('unpin')}><Icon name="close"/></button>
+                </div>
+            )}
 
             <div className="messages" role="log" aria-live="polite">
                 {messages.map((message) => (
                     <MessageBubble key={message.id || message.client_id} message={message}
-                                   currentUserId={currentUserId} onUserClick={onUserClick}/>
+                                   currentUserId={currentUserId} chatType={chat.chat_type} onUserClick={onUserClick}
+                                   onReply={(m) => onMessageAction('reply', m)}
+                                   onForward={(m) => onMessageAction('forward', m)}
+                                   onPin={(m) => onMessageAction('pin', m)}
+                                   onDeleteMe={(m) => onMessageAction('delete-me', m)}
+                                   onDeleteAll={(m) => onMessageAction('delete-all', m)}/>
                 ))}
-                {uploadsInProgress && uploadsInProgress.map((u) => (
-                    <article key={u.id} className="message outgoing" style={{opacity: 0.9, background: 'var(--bubble-out)'}}>
-                        <div style={{display:'flex', alignItems:'center', gap:'8px', minWidth:'220px'}}>
-                            <Icon name="cloud_upload" />
-                            <div style={{flex: 1}}>
-                                <div style={{fontSize:'12px', fontWeight:'bold', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'180px'}}>{u.name}</div>
-                                <div style={{fontSize:'10px', color:'var(--muted)'}}>در حال آپلود... {u.progress}%</div>
-                                <div style={{width:'100%', height:'4px', background:'rgba(0,0,0,0.1)', borderRadius:'2px', marginTop:'4px', overflow:'hidden'}}>
-                                    <div style={{width:`${u.progress}%`, height:'100%', background:'var(--blue)', transition:'width 0.1s ease'}} />
-                                </div>
+                {uploadsInProgress ? uploadsInProgress.map((u) => (
+                    <article key={u.id} className="message outgoing upload-bubble">
+                        <div className="upload-ring" style={{'--progress': `${u.progress * 3.6}deg`}}><Icon
+                            name="cloud_upload"/></div>
+                        <div className="upload-copy">
+                            <strong>{u.name}</strong>
+                            <span>در حال آپلود... {u.progress}%</span>
+                            <div className="upload-track">
+                                <div style={{width: `${u.progress}%`}}/>
                             </div>
                         </div>
+                        <button type="button" className="icon-btn danger" title="لغو آپلود"
+                                onClick={() => onCancelUpload(u.id)}>
+                            <Icon name="close"/>
+                        </button>
                     </article>
-                ))}
-                {messages.length === 0 && uploadsInProgress.length === 0 && <div className="empty-chat">اینجا هنوز پیامی نیست.</div>}
+                )) : null}
+                {(replyTarget || forwardTarget) ? (
+                    <div className="composer-context">
+                        <Icon name={replyTarget ? 'reply' : 'forward'}/>
+                        <span>{replyTarget ? 'پاسخ به' : 'فوروارد'}: {messagePreview(replyTarget || forwardTarget)}</span>
+                        <button type="button" className="icon-btn"
+                                onClick={replyTarget ? onClearReply : onClearForward}><Icon name="close"/></button>
+                        {forwardTarget && (
+                            <button type="button" className="mini-btn"
+                                    onClick={() => onMessageAction('forward-silent', forwardTarget)}>بدون نام
+                                فرستنده</button>
+                        )}
+                    </div>
+                ) : null}
+                {messages.length === 0 && uploadsInProgress.length === 0 &&
+                    <div className="empty-chat">اینجا هنوز پیامی نیست.</div>}
                 <div ref={bottomRef}/>
             </div>
 
@@ -566,13 +828,14 @@ function ChatPanel({
                 </button>
 
                 {recording ? (
-                    <div style={{display:'flex', flex:1, alignItems:'center', justifyContent:'space-between'}}>
+                    <div style={{display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between'}}>
                         <div className="recording-indicator">
-                            <span className="recording-dot" />
+                            <span className="recording-dot"/>
                             <span>در حال ضبط پیام صوتی ({formatRecTime(recSeconds)})</span>
                         </div>
-                        <button type="button" className="icon-btn danger" style={{marginLeft:'8px'}} onClick={() => stopRecording(false)}>
-                            <Icon name="delete" />
+                        <button type="button" className="icon-btn danger" style={{marginLeft: '8px'}}
+                                onClick={() => stopRecording(false)}>
+                            <Icon name="delete"/>
                         </button>
                     </div>
                 ) : (
@@ -593,7 +856,8 @@ function ChatPanel({
 
                 {draft.trim() === '' ? (
                     recording ? (
-                        <button className="send-fab" type="button" onClick={() => stopRecording(true)} title="ارسال پیام صوتی">
+                        <button className="send-fab pulse-anim" type="button" onClick={() => stopRecording(true)}
+                                title="ارسال پیام صوتی">
                             <Icon name="send"/>
                         </button>
                     ) : (
@@ -605,6 +869,29 @@ function ChatPanel({
                     <button className="send-fab" type="submit" disabled={loading} title="ارسال">
                         <Icon name="send"/>
                     </button>
+                )}
+
+                <button
+                    className={`icon-btn emoji-toggle ${emojiPickerOpen ? 'active' : ''}`}
+                    type="button"
+                    title="ایموجی"
+                    onClick={() => setEmojiPickerOpen((v) => !v)}
+                >
+                    <Icon name="mood"/>
+                </button>
+
+                {emojiPickerOpen && (
+                    <div className="emoji-picker-container">
+                        <EmojiPicker
+                            theme={theme}
+                            emojiStyle={EmojiStyle.APPLE}
+                            getEmojiUrl={(unified) => `${basePath}/emojis/${unified}.png`}
+                            onEmojiClick={(emojiData) => {
+                                onDraft(draft + emojiData.emoji);
+                            }}
+                            searchPlaceHolder="جستجو..."
+                        />
+                    </div>
                 )}
             </form>
         </section>
@@ -639,10 +926,10 @@ function UserProfileDialog({userId, onClose}) {
                     <button className="icon-btn" type="button" onClick={onClose}><Icon name="close"/></button>
                 </header>
                 {loading ? (
-                    <div style={{textAlign:'center', padding:'24px'}}>در حال دریافت...</div>
+                    <div style={{textAlign: 'center', padding: '24px'}}>در حال دریافت...</div>
                 ) : profile ? (
                     <div className="profile-card">
-                        <PhotoCarousel photos={profile.photos} fallbackName={profile.user.full_name} />
+                        <PhotoCarousel photos={profile.photos} fallbackName={profile.user.full_name}/>
                         <div className="profile-meta-grid">
                             <div className="profile-item">
                                 <strong>نام کامل</strong>
@@ -755,22 +1042,32 @@ function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated}) {
                     <button className="icon-btn" type="button" onClick={onClose}><Icon name="close"/></button>
                 </header>
                 {loading ? (
-                    <div style={{textAlign:'center', padding:'24px'}}>در حال دریافت...</div>
+                    <div style={{textAlign: 'center', padding: '24px'}}>در حال دریافت...</div>
                 ) : info ? (
-                    <div className="profile-card" style={{maxHeight:'80vh', overflowY:'auto'}}>
-                        <div className="avatar-carousel" style={{background: 'linear-gradient(135deg, #52a8f7, #2478c8)', display:'grid', placeItems:'center', color:'#fff', fontSize:'4rem', height:'120px', borderRadius:'8px'}}>
+                    <div className="profile-card" style={{maxHeight: '80vh', overflowY: 'auto'}}>
+                        <div className="avatar-carousel" style={{
+                            background: 'linear-gradient(135deg, #52a8f7, #2478c8)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            color: '#fff',
+                            fontSize: '4rem',
+                            height: '120px',
+                            borderRadius: '8px'
+                        }}>
                             {initials(info.group.title)}
                         </div>
 
                         <form onSubmit={handleSaveSettings} className="dialog-form">
                             <label>نام گروه
-                                <input value={title} onChange={(e) => setTitle(e.target.value)} required disabled={!isOwner} />
+                                <input value={title} onChange={(e) => setTitle(e.target.value)} required
+                                       disabled={!isOwner}/>
                             </label>
                             <label>توضیحات گروه
-                                <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="درباره گروه..." disabled={!isOwner} />
+                                <textarea value={description} onChange={(e) => setDescription(e.target.value)}
+                                          placeholder="درباره گروه..." disabled={!isOwner}/>
                             </label>
 
-                            <div className="profile-meta-grid" style={{padding:'12px', gap:'6px'}}>
+                            <div className="profile-meta-grid" style={{padding: '12px', gap: '6px'}}>
                                 <div className="profile-item">
                                     <strong>نوع گروه</strong>
                                     <span>{info.group.privacy_type === 'public' ? 'عمومی' : 'خصوصی'}</span>
@@ -782,9 +1079,18 @@ function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated}) {
                                     </div>
                                 ) : (
                                     info.invite_token && (
-                                        <div className="profile-item" style={{flexDirection:'column', alignItems:'flex-start', gap:'4px'}}>
+                                        <div className="profile-item"
+                                             style={{flexDirection: 'column', alignItems: 'flex-start', gap: '4px'}}>
                                             <strong>لینک دعوت گروه خصوصی</strong>
-                                            <code style={{background:'var(--panel)', padding:'6px', borderRadius:'4px', width:'100%', wordBreak:'break-all', dir:'ltr', textAlign:'left'}}>
+                                            <code style={{
+                                                background: 'var(--panel)',
+                                                padding: '6px',
+                                                borderRadius: '4px',
+                                                width: '100%',
+                                                wordBreak: 'break-all',
+                                                dir: 'ltr',
+                                                textAlign: 'left'
+                                            }}>
                                                 {apiUrl(`/groups/join-by-link`, {token: info.invite_token})}
                                             </code>
                                         </div>
@@ -793,29 +1099,34 @@ function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated}) {
                             </div>
 
                             {isOwner && (
-                                <div style={{display:'grid', gap:'10px'}}>
+                                <div style={{display: 'grid', gap: '10px'}}>
                                     <h3>دسترسی و محدودیت‌های اعضا</h3>
                                     <div className="perms-grid">
                                         <label className="perm-toggle">
                                             <span>عکس</span>
-                                            <input type="checkbox" checked={allowPhotos} onChange={(e) => setAllowPhotos(e.target.checked)} />
+                                            <input type="checkbox" checked={allowPhotos}
+                                                   onChange={(e) => setAllowPhotos(e.target.checked)}/>
                                         </label>
                                         <label className="perm-toggle">
                                             <span>ویدیو</span>
-                                            <input type="checkbox" checked={allowVideos} onChange={(e) => setAllowVideos(e.target.checked)} />
+                                            <input type="checkbox" checked={allowVideos}
+                                                   onChange={(e) => setAllowVideos(e.target.checked)}/>
                                         </label>
                                         <label className="perm-toggle">
                                             <span>پیام صوتی</span>
-                                            <input type="checkbox" checked={allowVoice} onChange={(e) => setAllowVoice(e.target.checked)} />
+                                            <input type="checkbox" checked={allowVoice}
+                                                   onChange={(e) => setAllowVoice(e.target.checked)}/>
                                         </label>
                                         <label className="perm-toggle">
                                             <span>فایل</span>
-                                            <input type="checkbox" checked={allowFiles} onChange={(e) => setAllowFiles(e.target.checked)} />
+                                            <input type="checkbox" checked={allowFiles}
+                                                   onChange={(e) => setAllowFiles(e.target.checked)}/>
                                         </label>
                                         {info.group.privacy_type === 'public' && (
                                             <label className="perm-toggle" style={{gridColumn: 'span 2'}}>
                                                 <span>دعوت دیگران توسط اعضا</span>
-                                                <input type="checkbox" checked={allowInvites} onChange={(e) => setAllowInvites(e.target.checked)} />
+                                                <input type="checkbox" checked={allowInvites}
+                                                       onChange={(e) => setAllowInvites(e.target.checked)}/>
                                             </label>
                                         )}
                                     </div>
@@ -827,16 +1138,17 @@ function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated}) {
                         </form>
 
                         <div>
-                            <h3>لیست اعضا ({info.group.members_count || 0} عضو، {info.group.online_count || 0} آنلاین)</h3>
+                            <h3>لیست اعضا
+                                ({info.group.members_count || 0} عضو، {info.group.online_count || 0} آنلاین)</h3>
                             <div className="members-list">
                                 {info.members.map((m) => (
                                     <div key={m.id} className="member-row">
                                         <div className="member-info">
-                                            <span className={m.is_online ? 'member-online-dot' : 'member-offline-dot'} />
+                                            <span className={m.is_online ? 'member-online-dot' : 'member-offline-dot'}/>
                                             <strong>{m.full_name}</strong>
-                                            <small style={{color:'var(--muted)'}}>@{m.username}</small>
+                                            <small style={{color: 'var(--muted)'}}>@{m.username}</small>
                                         </div>
-                                        <span style={{fontSize:'12px', color:'var(--muted)', fontWeight:'bold'}}>
+                                        <span style={{fontSize: '12px', color: 'var(--muted)', fontWeight: 'bold'}}>
                                             {m.role === 'owner' ? 'مالک' : 'عضو'}
                                         </span>
                                     </div>
@@ -863,6 +1175,8 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
     const [phone, setPhone] = useState(user?.phone || '');
     const [bio, setBio] = useState(user?.bio || '');
     const [password, setPassword] = useState('');
+    const [generatedPassword, setGeneratedPassword] = useState('');
+    const [passwordSaved, setPasswordSaved] = useState(false);
     const [saving, setSaving] = useState(false);
 
     // Group Creation States
@@ -876,6 +1190,10 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
 
     async function handleSaveProfile(event) {
         event.preventDefault();
+        if (generatedPassword && password === generatedPassword && !passwordSaved) {
+            alert('قبل از تغییر رمز عبور تایید کنید که رمز تولید شده را ذخیره کرده‌اید.');
+            return;
+        }
         setSaving(true);
         try {
             await apiRequest('/me', {
@@ -890,6 +1208,8 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                 }
             });
             setPassword('');
+            setGeneratedPassword('');
+            setPasswordSaved(false);
             alert('اطلاعات کاربری با موفقیت بروزرسانی شد.');
             onUserUpdated();
         } catch (err) {
@@ -897,6 +1217,13 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
         } finally {
             setSaving(false);
         }
+    }
+
+    function makeSettingsPassword() {
+        const nextPassword = generateStrongPassword();
+        setPassword(nextPassword);
+        setGeneratedPassword(nextPassword);
+        setPasswordSaved(false);
     }
 
     async function handleSavePrivacy(event) {
@@ -963,7 +1290,7 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
         try {
             await apiRequest('/profile/photo/active', {
                 method: 'POST',
-                body: { photo_id: photoId }
+                body: {photo_id: photoId}
             });
             alert('تصویر پروفایل فعال تغییر کرد.');
             onUserUpdated();
@@ -994,29 +1321,40 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                 </header>
 
                 <div className="segmented" style={{gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: '12px'}}>
-                    <button type="button" className={tab === 'profile' ? 'active' : ''} onClick={() => setTab('profile')}>پروفایل</button>
-                    <button type="button" className={tab === 'photos' ? 'active' : ''} onClick={() => setTab('photos')}>عکس‌ها</button>
-                    <button type="button" className={tab === 'privacy' ? 'active' : ''} onClick={() => setTab('privacy')}>امنیت</button>
-                    <button type="button" className={tab === 'group' ? 'active' : ''} onClick={() => setTab('group')}>گروه جدید</button>
+                    <button type="button" className={tab === 'profile' ? 'active' : ''}
+                            onClick={() => setTab('profile')}>پروفایل
+                    </button>
+                    <button type="button" className={tab === 'photos' ? 'active' : ''}
+                            onClick={() => setTab('photos')}>عکس‌ها
+                    </button>
+                    <button type="button" className={tab === 'privacy' ? 'active' : ''}
+                            onClick={() => setTab('privacy')}>امنیت
+                    </button>
+                    <button type="button" className={tab === 'group' ? 'active' : ''}
+                            onClick={() => setTab('group')}>گروه جدید
+                    </button>
                 </div>
 
-                <div style={{maxHeight:'65vh', overflowY:'auto', paddingRight:'4px'}}>
+                <div style={{maxHeight: '65vh', overflowY: 'auto', paddingRight: '4px'}}>
                     {tab === 'profile' && (
                         <form onSubmit={handleSaveProfile} className="dialog-form">
                             <label>نام کامل
-                                <input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                                <input value={fullName} onChange={(e) => setFullName(e.target.value)} required/>
                             </label>
                             <label>نام کاربری
-                                <input value={username} onChange={(e) => setUsername(e.target.value)} dir="ltr" required />
+                                <input value={username} onChange={(e) => setUsername(e.target.value)} dir="ltr"
+                                       required/>
                             </label>
                             <label>ایمیل Gmail
-                                <input value={email} type="email" onChange={(e) => setEmail(e.target.value)} dir="ltr" required />
+                                <input value={email} type="email" onChange={(e) => setEmail(e.target.value)} dir="ltr"
+                                       required/>
                             </label>
                             <label>شماره تلفن
-                                <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" />
+                                <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr"/>
                             </label>
                             <label>بیوگرافی
-                                <textarea value={bio} onChange={(e) => setBio(e.target.value)} placeholder="درباره شما..." />
+                                <textarea value={bio} onChange={(e) => setBio(e.target.value)}
+                                          placeholder="درباره شما..."/>
                             </label>
                             <button className="primary-btn" type="submit" disabled={saving}>
                                 {saving ? 'در حال ذخیره...' : 'ذخیره مشخصات'}
@@ -1025,12 +1363,13 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                     )}
 
                     {tab === 'photos' && (
-                        <div style={{display:'grid', gap:'14px'}}>
-                            <PhotoCarousel photos={photos} fallbackName={user.full_name} />
-                            
+                        <div style={{display: 'grid', gap: '14px'}}>
+                            <PhotoCarousel photos={photos} fallbackName={user.full_name}/>
+
                             <label className="upload-profile-btn">
-                                <Icon name="upload" /> اضافه کردن تصویر جدید
-                                <input type="file" onChange={handleUploadPhoto} style={{display:'none'}} accept="image/*" />
+                                <Icon name="upload"/> اضافه کردن تصویر جدید
+                                <input type="file" onChange={handleUploadPhoto} style={{display: 'none'}}
+                                       accept="image/*"/>
                             </label>
 
                             {photos && photos.length > 0 && (
@@ -1040,16 +1379,20 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                                         {photos.map((p) => {
                                             const thumbUrl = `${basePath}/photo.php?id=${p.id}&thumb=1`;
                                             return (
-                                                <div key={p.id} className={`photo-thumb-container ${p.is_active === 1 ? 'active' : ''}`}>
-                                                    <img src={thumbUrl} alt="پیکسل پروفایل" />
+                                                <div key={p.id}
+                                                     className={`photo-thumb-container ${p.is_active === 1 ? 'active' : ''}`}>
+                                                    <img src={thumbUrl} alt="پیکسل پروفایل"/>
                                                     <div className="photo-actions">
                                                         {p.is_active !== 1 && (
-                                                            <button type="button" className="photo-action-btn" title="پروفایل اصلی کردن" onClick={() => handleSetActivePhoto(p.id)}>
-                                                                <Icon name="check" />
+                                                            <button type="button" className="photo-action-btn"
+                                                                    title="پروفایل اصلی کردن"
+                                                                    onClick={() => handleSetActivePhoto(p.id)}>
+                                                                <Icon name="check"/>
                                                             </button>
                                                         )}
-                                                        <button type="button" className="photo-action-btn delete" title="حذف" onClick={() => handleDeletePhoto(p.id)}>
-                                                            <Icon name="delete" />
+                                                        <button type="button" className="photo-action-btn delete"
+                                                                title="حذف" onClick={() => handleDeletePhoto(p.id)}>
+                                                            <Icon name="delete"/>
                                                         </button>
                                                     </div>
                                                 </div>
@@ -1062,10 +1405,18 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                     )}
 
                     {tab === 'privacy' && (
-                        <div style={{display:'grid', gap:'16px'}}>
+                        <div style={{display: 'grid', gap: '16px'}}>
                             <form onSubmit={handleSavePrivacy} className="dialog-form">
                                 <label>حریم خصوصی آخرین بازدید
-                                    <select value={lastSeenPrivacy} onChange={(e) => setLastSeenPrivacy(e.target.value)} style={{width:'100%', minHeight:'44px', border:'1px solid var(--line)', background:'var(--panel-soft)', borderRadius:'8px', padding:'0 10px'}}>
+                                    <select value={lastSeenPrivacy} onChange={(e) => setLastSeenPrivacy(e.target.value)}
+                                            style={{
+                                                width: '100%',
+                                                minHeight: '44px',
+                                                border: '1px solid var(--line)',
+                                                background: 'var(--panel-soft)',
+                                                borderRadius: '8px',
+                                                padding: '0 10px'
+                                            }}>
                                         <option value="everyone">نمایش برای همه (Everyone)</option>
                                         <option value="nobody">هیچ کس (Nobody)</option>
                                     </select>
@@ -1075,29 +1426,61 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                                 </button>
                             </form>
 
-                            <hr style={{border:'0', borderBottom:'1px solid var(--line)', margin:'8px 0'}} />
+                            <hr style={{border: '0', borderBottom: '1px solid var(--line)', margin: '8px 0'}}/>
 
                             <form onSubmit={handleSaveProfile} className="dialog-form">
                                 <label>تغییر رمز عبور (خالی بگذارید تا بدون تغییر بماند)
-                                    <input value={password} type="password" onChange={(e) => setPassword(e.target.value)} placeholder="رمز عبور جدید..." />
+                                    <input value={password} type="password" onChange={(e) => {
+                                        setPassword(e.target.value);
+                                        setPasswordSaved(false);
+                                    }} placeholder="رمز عبور جدید..."/>
                                 </label>
+                                <div className="password-tools">
+                                    <button type="button" className="tool-btn subtle" onClick={makeSettingsPassword}>
+                                        <Icon name="password"/> تولید رمز قوی
+                                    </button>
+                                    {generatedPassword && password === generatedPassword && (
+                                        <>
+                                            <code className="password-preview" dir="ltr">{generatedPassword}</code>
+                                            <label className="confirm-check">
+                                                <input type="checkbox" checked={passwordSaved}
+                                                       onChange={(e) => setPasswordSaved(e.target.checked)}/>
+                                                <span>این رمز را در جای امن ذخیره کردم.</span>
+                                            </label>
+                                        </>
+                                    )}
+                                </div>
                                 <button className="primary-btn" type="submit" disabled={saving}>
                                     {saving ? 'در حال ذخیره...' : 'تغییر رمز عبور'}
                                 </button>
                             </form>
 
-                            <hr style={{border:'0', borderBottom:'1px solid var(--line)', margin:'8px 0'}} />
+                            <hr style={{border: '0', borderBottom: '1px solid var(--line)', margin: '8px 0'}}/>
 
-                            <div style={{display:'flex', alignItems:'center', justifySelf:'stretch', justifyContent:'space-between', background:'var(--panel-soft)', padding:'14px', borderRadius:'8px', border:'1px solid var(--line)'}}>
-                                <strong style={{fontSize:'14px'}}>تغییر تم رنگی برنامه</strong>
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifySelf: 'stretch',
+                                justifyContent: 'space-between',
+                                background: 'var(--panel-soft)',
+                                padding: '14px',
+                                borderRadius: '8px',
+                                border: '1px solid var(--line)'
+                            }}>
+                                <strong style={{fontSize: '14px'}}>تغییر تم رنگی برنامه</strong>
                                 <button className="tool-btn" type="button" onClick={onToggleTheme}>
-                                    <Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} />
+                                    <Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'}/>
                                     {theme === 'dark' ? 'تم روشن' : 'تم تاریک'}
                                 </button>
                             </div>
 
-                            <button className="primary-btn danger" type="button" style={{background:'var(--danger)', width:'100%', minHeight:'44px', marginTop:'12px'}} onClick={onLogout}>
-                                <Icon name="logout" style={{marginLeft:'6px'}} /> خروج از حساب کاربری
+                            <button className="primary-btn danger" type="button" style={{
+                                background: 'var(--danger)',
+                                width: '100%',
+                                minHeight: '44px',
+                                marginTop: '12px'
+                            }} onClick={onLogout}>
+                                <Icon name="logout" style={{marginLeft: '6px'}}/> خروج از حساب کاربری
                             </button>
                         </div>
                     )}
@@ -1105,15 +1488,20 @@ function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, 
                     {tab === 'group' && (
                         <form onSubmit={handleCreateGroup} className="dialog-form">
                             <label>نام گروه
-                                <input value={groupTitle} onChange={(e) => setGroupTitle(e.target.value)} required />
+                                <input value={groupTitle} onChange={(e) => setGroupTitle(e.target.value)} required/>
                             </label>
                             <div className="segmented">
-                                <button type="button" className={groupPrivacy === 'private' ? 'active' : ''} onClick={() => setGroupPrivacy('private')}>خصوصی</button>
-                                <button type="button" className={groupPrivacy === 'public' ? 'active' : ''} onClick={() => setGroupPrivacy('public')}>عمومی</button>
+                                <button type="button" className={groupPrivacy === 'private' ? 'active' : ''}
+                                        onClick={() => setGroupPrivacy('private')}>خصوصی
+                                </button>
+                                <button type="button" className={groupPrivacy === 'public' ? 'active' : ''}
+                                        onClick={() => setGroupPrivacy('public')}>عمومی
+                                </button>
                             </div>
                             {groupPrivacy === 'public' && (
                                 <label>شناسه عمومی گروه (Public Handle)
-                                    <input value={groupHandle} onChange={(e) => setGroupHandle(e.target.value)} dir="ltr" required />
+                                    <input value={groupHandle} onChange={(e) => setGroupHandle(e.target.value)}
+                                           dir="ltr" required/>
                                 </label>
                             )}
                             <button className="primary-btn" type="submit" disabled={creatingGroup}>
@@ -1139,9 +1527,12 @@ export default function App() {
     const [searchResults, setSearchResults] = useState([]);
     const [error, setError] = useState('');
     const [sending, setSending] = useState(false);
+    const [replyTarget, setReplyTarget] = useState(null);
+    const [forwardTarget, setForwardTarget] = useState(null);
 
     // State for live file uploads
     const [uploadsInProgress, setUploadsInProgress] = useState([]);
+    const uploadXhrsRef = useRef({});
 
     // Dialog state controllers
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1193,7 +1584,8 @@ export default function App() {
         if (!user) return undefined;
         const timer = window.setInterval(() => {
             if (document.hidden) return;
-            loadChats().catch(() => {});
+            loadChats().catch(() => {
+            });
         }, 6000);
         return () => window.clearInterval(timer);
     }, [loadChats, user]);
@@ -1203,7 +1595,8 @@ export default function App() {
         loadMessages(activeChat).catch((err) => setError(err.message));
         const timer = window.setInterval(() => {
             if (document.hidden) return;
-            loadMessages(activeChat).catch(() => {});
+            loadMessages(activeChat).catch(() => {
+            });
         }, 3500);
         return () => window.clearInterval(timer);
     }, [activeChat, loadMessages]);
@@ -1211,10 +1604,11 @@ export default function App() {
     // Automatically mark unread messages as read when a private conversation opens
     useEffect(() => {
         if (!activeChat) return;
-        if (activeChat.chat_type === 'direct') {
+        if (isDirectLike(activeChat)) {
             apiRequest('/messages/mark-read', {method: 'POST', body: {conversation_id: activeChat.id}})
                 .then(() => loadChats())
-                .catch(() => {});
+                .catch(() => {
+                });
         }
     }, [activeChat, loadChats]);
 
@@ -1248,13 +1642,29 @@ export default function App() {
         });
     }
 
+    async function openSavedMessages() {
+        setError('');
+        const response = await apiRequest('/conversations/saved', {method: 'POST'});
+        const nextChats = await loadChats();
+        const saved = nextChats.find((chat) => chat.chat_type === 'saved' && Number(chat.id) === Number(response.data.conversation_id));
+        setActiveChat(saved || {
+            id: response.data.conversation_id,
+            chat_type: 'saved',
+            other_id: user.id,
+            other_name: 'پیام‌های ذخیره‌شده',
+            other_username: 'saved',
+            status_text: 'فضای شخصی شما',
+        });
+    }
+
     async function handleUploadFile(file) {
         if (!activeChat) return;
         const uploadId = `upload-${Date.now()}-${Math.random()}`;
-        setUploadsInProgress((current) => [...current, { id: uploadId, name: file.name, progress: 0 }]);
+        setUploadsInProgress((current) => [...current, {id: uploadId, name: file.name, progress: 0}]);
 
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
+            uploadXhrsRef.current[uploadId] = xhr;
             xhr.open('POST', apiUrl('/uploads'));
 
             const csrf = csrfToken();
@@ -1267,12 +1677,13 @@ export default function App() {
                 if (event.lengthComputable) {
                     const percent = Math.round((event.loaded / event.total) * 100);
                     setUploadsInProgress((current) =>
-                        current.map((u) => (u.id === uploadId ? { ...u, progress: percent } : u))
+                        current.map((u) => (u.id === uploadId ? {...u, progress: percent} : u))
                     );
                 }
             });
 
             xhr.addEventListener('load', async () => {
+                delete uploadXhrsRef.current[uploadId];
                 setUploadsInProgress((current) => current.filter((u) => u.id !== uploadId));
                 if (xhr.status >= 200 && xhr.status < 300) {
                     try {
@@ -1289,7 +1700,7 @@ export default function App() {
                             type: mediaData.type,
                             body: '',
                             media_id: mediaData.media_id,
-                            ...(activeChat.chat_type === 'direct' ? {conversation_id: activeChat.id} : {}),
+                            ...(isDirectLike(activeChat) ? {conversation_id: activeChat.id} : {}),
                         };
                         await apiRequest(path, {method: 'POST', body: payload});
                         await loadMessages(activeChat);
@@ -1306,9 +1717,16 @@ export default function App() {
             });
 
             xhr.addEventListener('error', () => {
+                delete uploadXhrsRef.current[uploadId];
                 setUploadsInProgress((current) => current.filter((u) => u.id !== uploadId));
                 setError('خطا در شبکه هنگام آپلود.');
                 reject(new Error('Network error'));
+            });
+
+            xhr.addEventListener('abort', () => {
+                delete uploadXhrsRef.current[uploadId];
+                setUploadsInProgress((current) => current.filter((u) => u.id !== uploadId));
+                resolve();
             });
 
             const formData = new FormData();
@@ -1316,6 +1734,10 @@ export default function App() {
             formData.append('type', 'auto');
             xhr.send(formData);
         });
+    }
+
+    function cancelUpload(uploadId) {
+        uploadXhrsRef.current[uploadId]?.abort();
     }
 
     async function handleSendVoice(file) {
@@ -1350,9 +1772,11 @@ export default function App() {
                 body: '',
                 client_id: optimistic.client_id,
                 media_id: mediaData.media_id,
-                ...(activeChat.chat_type === 'direct' ? {conversation_id: activeChat.id} : {}),
+                ...(replyTarget ? {reply_to_message_id: replyTarget.id} : {}),
+                ...(isDirectLike(activeChat) ? {conversation_id: activeChat.id} : {}),
             };
             await apiRequest(path, {method: 'POST', body: payload});
+            setReplyTarget(null);
             await loadMessages(activeChat);
             await loadChats();
         } catch (err) {
@@ -1384,9 +1808,13 @@ export default function App() {
                 type: 'text',
                 body,
                 client_id: optimistic.client_id,
-                ...(activeChat.chat_type === 'direct' ? {conversation_id: activeChat.id} : {}),
+                ...(replyTarget ? {reply_to_message_id: replyTarget.id} : {}),
+                ...(forwardTarget ? {forwarded_from_message_id: forwardTarget.id} : {}),
+                ...(isDirectLike(activeChat) ? {conversation_id: activeChat.id} : {}),
             };
             await apiRequest(path, {method: 'POST', body: payload});
+            setReplyTarget(null);
+            setForwardTarget(null);
             await loadMessages(activeChat);
             await loadChats();
         } catch (err) {
@@ -1396,6 +1824,83 @@ export default function App() {
         } finally {
             setSending(false);
         }
+    }
+
+    async function handleMessageAction(action, message = null) {
+        if (!activeChat) return;
+        if (action === 'reply') {
+            setReplyTarget(message);
+            setForwardTarget(null);
+            return;
+        }
+        if (action === 'forward') {
+            setForwardTarget(message);
+            setReplyTarget(null);
+            setDraft(message?.body || '');
+            return;
+        }
+        if (action === 'forward-silent') {
+            setForwardTarget(null);
+            setDraft(message?.body || '');
+            return;
+        }
+        if (action === 'pin') {
+            const preview = messagePreview(message);
+            await apiRequest('/conversations/settings', {
+                method: 'PATCH',
+                body: {
+                    chat_type: activeChat.chat_type === 'saved' ? 'direct' : activeChat.chat_type,
+                    chat_id: activeChat.id,
+                    muted: activeChat.muted,
+                    pinned_message_id: message.id,
+                    pinned_preview: preview,
+                },
+            });
+            setActiveChat((current) => current ? {
+                ...current,
+                pinned_message_id: message.id,
+                pinned_preview: preview
+            } : current);
+            await loadChats();
+            return;
+        }
+        if (action === 'unpin') {
+            await apiRequest('/conversations/settings', {
+                method: 'PATCH',
+                body: {
+                    chat_type: activeChat.chat_type === 'saved' ? 'direct' : activeChat.chat_type,
+                    chat_id: activeChat.id,
+                    muted: activeChat.muted,
+                    pinned_message_id: null,
+                    pinned_preview: '',
+                },
+            });
+            setActiveChat((current) => current ? {...current, pinned_message_id: null, pinned_preview: null} : current);
+            await loadChats();
+            return;
+        }
+        if (action === 'delete-me') {
+            await apiRequest('/messages/delete-for-me', {method: 'POST', body: {message_id: message.id}});
+            await loadMessages(activeChat);
+            await loadChats();
+            return;
+        }
+        if (action === 'delete-all') {
+            await apiRequest('/messages/delete-for-everyone', {method: 'POST', body: {message_id: message.id}});
+            await loadMessages(activeChat);
+            await loadChats();
+        }
+    }
+
+    async function deleteActiveChat(scope) {
+        if (!activeChat || !isDirectLike(activeChat)) return;
+        const ok = window.confirm(scope === 'everyone' ? 'کل این چت برای هر دو طرف حذف شود؟' : 'این چت فقط برای شما حذف شود؟');
+        if (!ok) return;
+        const path = scope === 'everyone' ? '/conversations/delete-for-everyone' : '/conversations/delete-for-me';
+        await apiRequest(path, {method: 'POST', body: {conversation_id: activeChat.id}});
+        setActiveChat(null);
+        setMessages([]);
+        await loadChats();
     }
 
     async function logout() {
@@ -1420,6 +1925,8 @@ export default function App() {
         if (!activeChat) return;
         if (activeChat.chat_type === 'group') {
             setGroupProfileId(activeChat.id);
+        } else if (activeChat.chat_type === 'saved') {
+            return;
         } else {
             setTargetProfileUserId(activeChat.other_id);
         }
@@ -1447,6 +1954,7 @@ export default function App() {
                 onSelectChat={setActiveChat}
                 onStartChat={startChat}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSaved={() => openSavedMessages().catch((err) => setError(err.message))}
             />
             <ChatPanel
                 chat={activeChat}
@@ -1458,10 +1966,18 @@ export default function App() {
                 loading={sending}
                 onBack={() => setActiveChat(null)}
                 onUploadFile={handleUploadFile}
+                onCancelUpload={cancelUpload}
                 onSendVoice={handleSendVoice}
                 onHeaderClick={handleHeaderClick}
                 onUserClick={(uid) => setTargetProfileUserId(uid)}
                 uploadsInProgress={uploadsInProgress}
+                replyTarget={replyTarget}
+                onClearReply={() => setReplyTarget(null)}
+                forwardTarget={forwardTarget}
+                onClearForward={() => setForwardTarget(null)}
+                onMessageAction={(action, message) => handleMessageAction(action, message).catch((err) => setError(err.message))}
+                onDeleteChatForMe={() => deleteActiveChat('me').catch((err) => setError(err.message))}
+                onDeleteChatForEveryone={() => deleteActiveChat('everyone').catch((err) => setError(err.message))}
             />
             {error && <div className="toast" role="alert">{error}
                 <button type="button" onClick={() => setError('')}><Icon name="close"/></button>

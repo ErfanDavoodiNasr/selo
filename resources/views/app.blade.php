@@ -22,6 +22,6 @@
     <link rel="stylesheet" crossorigin href="{{ $basePath }}/assets/build/messenger.css">
 </head>
 <body data-theme="light">
-    <div id="react-root"></div>
+<div id="react-root"></div>
 </body>
 </html>

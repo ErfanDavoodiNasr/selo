@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class LogSanitizer
@@ -10,6 +11,14 @@ class LogSanitizer
     public static function sanitizeMessage(string $message): string
     {
         return self::sanitizeString($message);
+    }
+
+    private static function sanitizeString(string $value): string
+    {
+        $value = str_replace(["\r", "\n", "\t"], ' ', $value);
+        $value = preg_replace('/[\\x00-\\x1F\\x7F]/u', ' ', $value);
+        $value = preg_replace('/\\s+/', ' ', $value);
+        return trim($value);
     }
 
     public static function sanitizeContext(array $context): array
@@ -30,11 +39,6 @@ class LogSanitizer
             $clean[$safeKey] = self::sanitizeString($stringValue);
         }
         return $clean;
-    }
-
-    public static function escape(string $value): string
-    {
-        return str_replace('"', '\\"', $value);
     }
 
     private static function flatten(array $context, string $prefix = ''): array
@@ -59,12 +63,9 @@ class LogSanitizer
         return $key ?: 'key';
     }
 
-    private static function sanitizeString(string $value): string
+    private static function isSensitiveKey(string $key): bool
     {
-        $value = str_replace(["\r", "\n", "\t"], ' ', $value);
-        $value = preg_replace('/[\\x00-\\x1F\\x7F]/u', ' ', $value);
-        $value = preg_replace('/\\s+/', ' ', $value);
-        return trim($value);
+        return (bool)preg_match(self::SENSITIVE_KEY_PATTERN, $key);
     }
 
     private static function stringify($value): string
@@ -90,11 +91,6 @@ class LogSanitizer
         return (string)$value;
     }
 
-    private static function isSensitiveKey(string $key): bool
-    {
-        return (bool)preg_match(self::SENSITIVE_KEY_PATTERN, $key);
-    }
-
     private static function isSensitiveValue(string $value): bool
     {
         if ($value === '') {
@@ -116,5 +112,10 @@ class LogSanitizer
             return true;
         }
         return false;
+    }
+
+    public static function escape(string $value): string
+    {
+        return str_replace('"', '\\"', $value);
     }
 }

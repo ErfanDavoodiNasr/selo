@@ -1,19 +1,20 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LastSeenService;
+use App\Core\Logger;
+use App\Core\MediaLifecycleService;
 use App\Core\MessageAttachmentService;
 use App\Core\MessageMediaService;
-use App\Core\MessageReceiptService;
 use App\Core\MessageReactionService;
-use App\Core\MediaLifecycleService;
-use App\Core\Request;
+use App\Core\MessageReceiptService;
 use App\Core\RateLimiter;
+use App\Core\Request;
 use App\Core\Response;
 use App\Core\Validator;
-use App\Core\Logger;
 
 class GroupController
 {
@@ -145,6 +146,32 @@ class GroupController
         Response::json(['ok' => true, 'data' => ['group_id' => $groupId]]);
     }
 
+    private static function guardWrite(array $config, string $endpoint, int $userId): void
+    {
+        self::enforceBodyLimit($config, $endpoint);
+        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
+            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        }
+        RateLimiter::hitEndpoint($config, $endpoint, $userId);
+    }
+
+    private static function enforceBodyLimit(array $config, string $endpoint): void
+    {
+        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
+        if ($max <= 0) {
+            return;
+        }
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        }
+    }
+
+    private static function validTitle(string $title): bool
+    {
+        $len = mb_strlen($title);
+        return $len >= self::TITLE_MIN && $len <= self::TITLE_MAX;
+    }
+
     public static function info(array $config, string $groupKey): void
     {
         $user = Auth::requireUser($config);
@@ -223,6 +250,96 @@ class GroupController
                 'members' => $members,
             ],
         ]);
+    }
+
+    private static function resolveGroup($pdo, array $config, string $groupKey): ?array
+    {
+        if (ctype_digit($groupKey)) {
+            return self::fetchGroupById($pdo, $config, (int)$groupKey);
+        }
+        $handle = strtolower(trim($groupKey));
+        if (!Validator::groupHandle($handle)) {
+            return null;
+        }
+        return self::fetchGroupByHandle($pdo, $config, $handle);
+    }
+
+    private static function fetchGroupById($pdo, array $config, int $groupId): ?array
+    {
+        $stmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE id = ? LIMIT 1');
+        $stmt->execute([$groupId]);
+        $group = $stmt->fetch();
+        return $group ?: null;
+    }
+
+    private static function fetchGroupByHandle($pdo, array $config, string $handle): ?array
+    {
+        $stmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE public_handle = ? LIMIT 1');
+        $stmt->execute([$handle]);
+        $group = $stmt->fetch();
+        return $group ?: null;
+    }
+
+    private static function getMembership($pdo, array $config, int $groupId, int $userId): ?array
+    {
+        $stmt = $pdo->prepare('SELECT role, status FROM ' . $config['db']['prefix'] . 'group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$groupId, $userId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    private static function issuePrivateInviteToken($pdo, array $config, int $groupId, int $issuedByUserId): string
+    {
+        self::ensureInviteTokenTable($pdo, $config);
+        self::cleanupExpiredInviteTokens($pdo, $config);
+        $table = $config['db']['prefix'] . 'group_invite_tokens';
+        $groupsTable = $config['db']['prefix'] . 'groups';
+        $reuseStmt = $pdo->prepare('SELECT g.private_invite_token, t.expires_at
+            FROM ' . $groupsTable . ' g
+            LEFT JOIN ' . $table . ' t
+              ON t.group_id = g.id
+             AND t.token_hash = SHA2(g.private_invite_token, 256)
+             AND t.used_at IS NULL
+             AND t.expires_at > NOW()
+            WHERE g.id = ?
+            LIMIT 1');
+        $reuseStmt->execute([$groupId]);
+        $existing = $reuseStmt->fetch();
+        if ($existing && !empty($existing['private_invite_token']) && !empty($existing['expires_at'])) {
+            return (string)$existing['private_invite_token'];
+        }
+        $rawToken = bin2hex(random_bytes(24));
+        $tokenHash = hash('sha256', $rawToken);
+        $ttl = (int)($config['groups']['invite_token_ttl_seconds'] ?? self::INVITE_TOKEN_TTL_SECONDS);
+        if ($ttl <= 0) {
+            $ttl = self::INVITE_TOKEN_TTL_SECONDS;
+        }
+        $expiresAt = date('Y-m-d H:i:s', time() + $ttl);
+        $insert = $pdo->prepare('INSERT INTO ' . $table . ' (group_id, token_hash, issued_by_user_id, expires_at, used_at, used_by_user_id, created_at) VALUES (?, ?, ?, ?, NULL, NULL, NOW())');
+        $insert->execute([$groupId, $tokenHash, $issuedByUserId, $expiresAt]);
+        $pdo->prepare('UPDATE ' . $groupsTable . ' SET private_invite_token = ?, updated_at = NOW() WHERE id = ?')->execute([$rawToken, $groupId]);
+        return $rawToken;
+    }
+
+    private static function ensureInviteTokenTable($pdo, array $config): void
+    {
+        if (self::$inviteTokenTableEnsured) {
+            return;
+        }
+        $table = $config['db']['prefix'] . 'group_invite_tokens';
+        if (!Database::tableExists($table)) {
+            Response::json(['ok' => false, 'error' => 'ساختار پایگاه‌داده ناقص است. لطفاً migration نصب را اجرا کنید.'], 500);
+        }
+        self::$inviteTokenTableEnsured = true;
+    }
+
+    private static function cleanupExpiredInviteTokens($pdo, array $config): void
+    {
+        if (mt_rand(1, 30) !== 1) {
+            return;
+        }
+        $table = $config['db']['prefix'] . 'group_invite_tokens';
+        $pdo->exec('DELETE FROM `' . $table . '` WHERE expires_at < NOW() OR used_at IS NOT NULL LIMIT 300');
     }
 
     public static function update(array $config, int $groupId): void
@@ -319,6 +436,92 @@ class GroupController
 
         self::upsertMember($pdo, $config, (int)$group['id'], (int)$user['id']);
         Response::json(['ok' => true, 'data' => ['group_id' => (int)$group['id']]]);
+    }
+
+    private static function consumePrivateInviteToken($pdo, array $config, string $token, int $userId, int $expectedGroupId = 0): ?array
+    {
+        self::ensureInviteTokenTable($pdo, $config);
+        $table = $config['db']['prefix'] . 'group_invite_tokens';
+        $tokenHash = hash('sha256', $token);
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, group_id FROM ' . $table . ' WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1 FOR UPDATE');
+            $stmt->execute([$tokenHash]);
+            $tokenRow = $stmt->fetch();
+            if (!$tokenRow) {
+                $retrySql = 'SELECT group_id FROM ' . $table . ' WHERE token_hash = ? AND used_by_user_id = ?';
+                $retryParams = [$tokenHash, $userId];
+                if ($expectedGroupId > 0) {
+                    $retrySql .= ' AND group_id = ?';
+                    $retryParams[] = $expectedGroupId;
+                }
+                $retrySql .= ' LIMIT 1';
+                $retryStmt = $pdo->prepare($retrySql);
+                $retryStmt->execute($retryParams);
+                $retryRow = $retryStmt->fetch();
+                if ($retryRow) {
+                    $groupStmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE id = ? AND privacy_type = ? LIMIT 1');
+                    $groupStmt->execute([(int)$retryRow['group_id'], 'private']);
+                    $group = $groupStmt->fetch();
+                    $pdo->rollBack();
+                    return $group ?: null;
+                }
+                $pdo->rollBack();
+                return null;
+            }
+            if ($expectedGroupId > 0 && (int)$tokenRow['group_id'] !== $expectedGroupId) {
+                $pdo->rollBack();
+                return null;
+            }
+
+            $groupStmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE id = ? AND privacy_type = ? LIMIT 1');
+            $groupStmt->execute([(int)$tokenRow['group_id'], 'private']);
+            $group = $groupStmt->fetch();
+            if (!$group) {
+                $pdo->rollBack();
+                return null;
+            }
+
+            $use = $pdo->prepare('UPDATE ' . $table . ' SET used_at = NOW(), used_by_user_id = ? WHERE id = ? AND used_at IS NULL');
+            $use->execute([$userId, (int)$tokenRow['id']]);
+            if ((int)$use->rowCount() !== 1) {
+                $pdo->rollBack();
+                return null;
+            }
+            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'groups SET private_invite_token = NULL, updated_at = NOW() WHERE id = ? AND private_invite_token = ?')
+                ->execute([(int)$tokenRow['group_id'], $token]);
+
+            $pdo->commit();
+            return $group;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            return null;
+        }
+    }
+
+    private static function upsertMember($pdo, array $config, int $groupId, int $userId): void
+    {
+        $stmt = $pdo->prepare('SELECT role FROM ' . $config['db']['prefix'] . 'group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$groupId, $userId]);
+        $row = $stmt->fetch();
+        $now = date('Y-m-d H:i:s');
+
+        if ($row) {
+            if ($row['role'] === 'owner') {
+                $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'group_members SET status = ?, removed_at = NULL WHERE group_id = ? AND user_id = ?')
+                    ->execute(['active', $groupId, $userId]);
+                return;
+            }
+            $update = $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'group_members SET role = ?, status = ?, joined_at = ?, removed_at = NULL WHERE group_id = ? AND user_id = ?');
+            $update->execute(['member', 'active', $now, $groupId, $userId]);
+            return;
+        }
+
+        $insert = $pdo->prepare('INSERT INTO ' . $config['db']['prefix'] . 'group_members (group_id, user_id, role, status, joined_at, removed_at) VALUES (?, ?, ?, ?, ?, NULL)');
+        $insert->execute([$groupId, $userId, 'member', 'active', $now]);
     }
 
     public static function joinByLink(array $config): void
@@ -428,9 +631,9 @@ class GroupController
         $pdo = Database::pdo();
         self::requireMember($pdo, $config, $groupId, (int)$user['id']);
 
-        $limit = (int) Request::param('limit', 30);
+        $limit = (int)Request::param('limit', 30);
         $limit = max(1, min(100, $limit));
-        $beforeId = (int) Request::param('cursor', 0);
+        $beforeId = (int)Request::param('cursor', 0);
 
         $params = [$groupId, $user['id']];
         $beforeSql = '';
@@ -517,6 +720,14 @@ class GroupController
         $messages = MessageAttachmentService::hydrate($config, $messages);
         $messages = MessageReceiptService::hydrate($config, $messages, (int)$user['id']);
         Response::json(['ok' => true, 'data' => $messages]);
+    }
+
+    private static function requireMember($pdo, array $config, int $groupId, int $userId): void
+    {
+        $membership = self::getMembership($pdo, $config, $groupId, $userId);
+        if (!$membership || $membership['status'] !== 'active') {
+            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
+        }
     }
 
     public static function sendMessage(array $config, int $groupId): void
@@ -680,51 +891,6 @@ class GroupController
         Response::json(['ok' => true, 'data' => ['message_id' => $messageId]]);
     }
 
-    private static function validTitle(string $title): bool
-    {
-        $len = mb_strlen($title);
-        return $len >= self::TITLE_MIN && $len <= self::TITLE_MAX;
-    }
-
-    private static function fetchGroupById($pdo, array $config, int $groupId): ?array
-    {
-        $stmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE id = ? LIMIT 1');
-        $stmt->execute([$groupId]);
-        $group = $stmt->fetch();
-        return $group ?: null;
-    }
-
-    private static function fetchGroupByHandle($pdo, array $config, string $handle): ?array
-    {
-        $stmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE public_handle = ? LIMIT 1');
-        $stmt->execute([$handle]);
-        $group = $stmt->fetch();
-        return $group ?: null;
-    }
-
-    private static function resolveGroup($pdo, array $config, string $groupKey): ?array
-    {
-        if (ctype_digit($groupKey)) {
-            return self::fetchGroupById($pdo, $config, (int)$groupKey);
-        }
-        $handle = strtolower(trim($groupKey));
-        if (!Validator::groupHandle($handle)) {
-            return null;
-        }
-        return self::fetchGroupByHandle($pdo, $config, $handle);
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
-    }
-
     private static function enforceArrayLimit(array $config, string $key, array $items): void
     {
         $max = (int)($config['rate_limits']['max_array_items'][$key] ?? 0);
@@ -734,171 +900,6 @@ class GroupController
         if (count($items) > $max) {
             Response::json(['ok' => false, 'error' => 'تعداد آیتم‌های درخواست بیش از حد مجاز است.'], 422);
         }
-    }
-
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
-    {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
-        }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
-    }
-
-    private static function getMembership($pdo, array $config, int $groupId, int $userId): ?array
-    {
-        $stmt = $pdo->prepare('SELECT role, status FROM ' . $config['db']['prefix'] . 'group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
-        $stmt->execute([$groupId, $userId]);
-        $row = $stmt->fetch();
-        return $row ?: null;
-    }
-
-    private static function requireMember($pdo, array $config, int $groupId, int $userId): void
-    {
-        $membership = self::getMembership($pdo, $config, $groupId, $userId);
-        if (!$membership || $membership['status'] !== 'active') {
-            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
-        }
-    }
-
-    private static function upsertMember($pdo, array $config, int $groupId, int $userId): void
-    {
-        $stmt = $pdo->prepare('SELECT role FROM ' . $config['db']['prefix'] . 'group_members WHERE group_id = ? AND user_id = ? LIMIT 1');
-        $stmt->execute([$groupId, $userId]);
-        $row = $stmt->fetch();
-        $now = date('Y-m-d H:i:s');
-
-        if ($row) {
-            if ($row['role'] === 'owner') {
-                $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'group_members SET status = ?, removed_at = NULL WHERE group_id = ? AND user_id = ?')
-                    ->execute(['active', $groupId, $userId]);
-                return;
-            }
-            $update = $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'group_members SET role = ?, status = ?, joined_at = ?, removed_at = NULL WHERE group_id = ? AND user_id = ?');
-            $update->execute(['member', 'active', $now, $groupId, $userId]);
-            return;
-        }
-
-        $insert = $pdo->prepare('INSERT INTO ' . $config['db']['prefix'] . 'group_members (group_id, user_id, role, status, joined_at, removed_at) VALUES (?, ?, ?, ?, ?, NULL)');
-        $insert->execute([$groupId, $userId, 'member', 'active', $now]);
-    }
-
-    private static function issuePrivateInviteToken($pdo, array $config, int $groupId, int $issuedByUserId): string
-    {
-        self::ensureInviteTokenTable($pdo, $config);
-        self::cleanupExpiredInviteTokens($pdo, $config);
-        $table = $config['db']['prefix'] . 'group_invite_tokens';
-        $groupsTable = $config['db']['prefix'] . 'groups';
-        $reuseStmt = $pdo->prepare('SELECT g.private_invite_token, t.expires_at
-            FROM ' . $groupsTable . ' g
-            LEFT JOIN ' . $table . ' t
-              ON t.group_id = g.id
-             AND t.token_hash = SHA2(g.private_invite_token, 256)
-             AND t.used_at IS NULL
-             AND t.expires_at > NOW()
-            WHERE g.id = ?
-            LIMIT 1');
-        $reuseStmt->execute([$groupId]);
-        $existing = $reuseStmt->fetch();
-        if ($existing && !empty($existing['private_invite_token']) && !empty($existing['expires_at'])) {
-            return (string)$existing['private_invite_token'];
-        }
-        $rawToken = bin2hex(random_bytes(24));
-        $tokenHash = hash('sha256', $rawToken);
-        $ttl = (int)($config['groups']['invite_token_ttl_seconds'] ?? self::INVITE_TOKEN_TTL_SECONDS);
-        if ($ttl <= 0) {
-            $ttl = self::INVITE_TOKEN_TTL_SECONDS;
-        }
-        $expiresAt = date('Y-m-d H:i:s', time() + $ttl);
-        $insert = $pdo->prepare('INSERT INTO ' . $table . ' (group_id, token_hash, issued_by_user_id, expires_at, used_at, used_by_user_id, created_at) VALUES (?, ?, ?, ?, NULL, NULL, NOW())');
-        $insert->execute([$groupId, $tokenHash, $issuedByUserId, $expiresAt]);
-        $pdo->prepare('UPDATE ' . $groupsTable . ' SET private_invite_token = ?, updated_at = NOW() WHERE id = ?')->execute([$rawToken, $groupId]);
-        return $rawToken;
-    }
-
-    private static function consumePrivateInviteToken($pdo, array $config, string $token, int $userId, int $expectedGroupId = 0): ?array
-    {
-        self::ensureInviteTokenTable($pdo, $config);
-        $table = $config['db']['prefix'] . 'group_invite_tokens';
-        $tokenHash = hash('sha256', $token);
-
-        $pdo->beginTransaction();
-        try {
-            $stmt = $pdo->prepare('SELECT id, group_id FROM ' . $table . ' WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1 FOR UPDATE');
-            $stmt->execute([$tokenHash]);
-            $tokenRow = $stmt->fetch();
-            if (!$tokenRow) {
-                $retrySql = 'SELECT group_id FROM ' . $table . ' WHERE token_hash = ? AND used_by_user_id = ?';
-                $retryParams = [$tokenHash, $userId];
-                if ($expectedGroupId > 0) {
-                    $retrySql .= ' AND group_id = ?';
-                    $retryParams[] = $expectedGroupId;
-                }
-                $retrySql .= ' LIMIT 1';
-                $retryStmt = $pdo->prepare($retrySql);
-                $retryStmt->execute($retryParams);
-                $retryRow = $retryStmt->fetch();
-                if ($retryRow) {
-                    $groupStmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE id = ? AND privacy_type = ? LIMIT 1');
-                    $groupStmt->execute([(int)$retryRow['group_id'], 'private']);
-                    $group = $groupStmt->fetch();
-                    $pdo->rollBack();
-                    return $group ?: null;
-                }
-                $pdo->rollBack();
-                return null;
-            }
-            if ($expectedGroupId > 0 && (int)$tokenRow['group_id'] !== $expectedGroupId) {
-                $pdo->rollBack();
-                return null;
-            }
-
-            $groupStmt = $pdo->prepare('SELECT * FROM ' . $config['db']['prefix'] . 'groups WHERE id = ? AND privacy_type = ? LIMIT 1');
-            $groupStmt->execute([(int)$tokenRow['group_id'], 'private']);
-            $group = $groupStmt->fetch();
-            if (!$group) {
-                $pdo->rollBack();
-                return null;
-            }
-
-            $use = $pdo->prepare('UPDATE ' . $table . ' SET used_at = NOW(), used_by_user_id = ? WHERE id = ? AND used_at IS NULL');
-            $use->execute([$userId, (int)$tokenRow['id']]);
-            if ((int)$use->rowCount() !== 1) {
-                $pdo->rollBack();
-                return null;
-            }
-            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'groups SET private_invite_token = NULL, updated_at = NOW() WHERE id = ? AND private_invite_token = ?')
-                ->execute([(int)$tokenRow['group_id'], $token]);
-
-            $pdo->commit();
-            return $group;
-        } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            return null;
-        }
-    }
-
-    private static function ensureInviteTokenTable($pdo, array $config): void
-    {
-        if (self::$inviteTokenTableEnsured) {
-            return;
-        }
-        $table = $config['db']['prefix'] . 'group_invite_tokens';
-        if (!Database::tableExists($table)) {
-            Response::json(['ok' => false, 'error' => 'ساختار پایگاه‌داده ناقص است. لطفاً migration نصب را اجرا کنید.'], 500);
-        }
-        self::$inviteTokenTableEnsured = true;
-    }
-
-    private static function cleanupExpiredInviteTokens($pdo, array $config): void
-    {
-        if (mt_rand(1, 30) !== 1) {
-            return;
-        }
-        $table = $config['db']['prefix'] . 'group_invite_tokens';
-        $pdo->exec('DELETE FROM `' . $table . '` WHERE expires_at < NOW() OR used_at IS NOT NULL LIMIT 300');
     }
 
     private static function isUniqueViolation(\PDOException $e): bool

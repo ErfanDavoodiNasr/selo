@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
@@ -99,6 +100,33 @@ class UserController
         Response::json(['ok' => true]);
     }
 
+    private static function guardWrite(array $config, string $endpoint, int $userId): void
+    {
+        self::enforceBodyLimit($config, $endpoint);
+        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
+            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        }
+        RateLimiter::hitEndpoint($config, $endpoint, $userId);
+    }
+
+    private static function enforceBodyLimit(array $config, string $endpoint): void
+    {
+        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
+        if ($max <= 0) {
+            return;
+        }
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        }
+    }
+
+    private static function isUniqueViolation(PDOException $e): bool
+    {
+        $sqlState = (string)$e->getCode();
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+        return $sqlState === '23000' || $driverCode === 1062;
+    }
+
     public static function updateSettings(array $config): void
     {
         $user = Auth::requireUser($config);
@@ -170,32 +198,5 @@ class UserController
         $stmt->execute([$query . '%']);
         $users = $stmt->fetchAll();
         Response::json(['ok' => true, 'data' => $users]);
-    }
-
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
-    {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
-        }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
-    }
-
-    private static function isUniqueViolation(PDOException $e): bool
-    {
-        $sqlState = (string)$e->getCode();
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-        return $sqlState === '23000' || $driverCode === 1062;
     }
 }

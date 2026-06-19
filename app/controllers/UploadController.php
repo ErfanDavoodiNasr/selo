@@ -1,17 +1,18 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
-use App\Core\MediaLifecycleService;
-use App\Core\UploadPaths;
-use App\Core\Response;
-use App\Core\Logger;
+use App\Core\Filesystem;
 use App\Core\ImageSafety;
+use App\Core\Logger;
+use App\Core\MediaLifecycleService;
+use App\Core\QuotaExceededException;
 use App\Core\RateLimiter;
 use App\Core\Request;
-use App\Core\Filesystem;
-use App\Core\QuotaExceededException;
+use App\Core\Response;
+use App\Core\UploadPaths;
 
 class UploadController
 {
@@ -260,13 +261,15 @@ class UploadController
         ]);
     }
 
-    private static function sumIncomingBytes(array $files): int
+    private static function enforceBodyLimit(array $config): void
     {
-        $sum = 0;
-        foreach ($files as $file) {
-            $sum += max(0, (int)($file['size'] ?? 0));
+        $max = (int)($config['rate_limits']['max_body_bytes']['upload'] ?? 0);
+        if ($max <= 0) {
+            return;
         }
-        return $sum;
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        }
     }
 
     private static function collectFiles(): array
@@ -317,6 +320,25 @@ class UploadController
         return [];
     }
 
+    private static function sizeLimits(array $config): array
+    {
+        $defaults = [
+            'photo' => 5 * 1024 * 1024,
+            'video' => 25 * 1024 * 1024,
+            'voice' => 10 * 1024 * 1024,
+            'file' => 20 * 1024 * 1024,
+            'default' => 20 * 1024 * 1024,
+        ];
+        $uploads = $config['uploads'] ?? [];
+        return [
+            'photo' => (int)($uploads['photo_max_size'] ?? $defaults['photo']),
+            'video' => (int)($uploads['video_max_size'] ?? $defaults['video']),
+            'voice' => (int)($uploads['voice_max_size'] ?? $defaults['voice']),
+            'file' => (int)($uploads['file_max_size'] ?? $defaults['file']),
+            'default' => (int)($uploads['media_max_size'] ?? $defaults['default']),
+        ];
+    }
+
     private static function detectType(string $mime, string $originalName, string $forceType, string $typeHint): string
     {
         if ($forceType !== '') {
@@ -359,53 +381,17 @@ class UploadController
         ];
     }
 
-    private static function sizeLimits(array $config): array
+    private static function safeOriginalName(string $name): string
     {
-        $defaults = [
-            'photo' => 5 * 1024 * 1024,
-            'video' => 25 * 1024 * 1024,
-            'voice' => 10 * 1024 * 1024,
-            'file' => 20 * 1024 * 1024,
-            'default' => 20 * 1024 * 1024,
-        ];
-        $uploads = $config['uploads'] ?? [];
-        return [
-            'photo' => (int)($uploads['photo_max_size'] ?? $defaults['photo']),
-            'video' => (int)($uploads['video_max_size'] ?? $defaults['video']),
-            'voice' => (int)($uploads['voice_max_size'] ?? $defaults['voice']),
-            'file' => (int)($uploads['file_max_size'] ?? $defaults['file']),
-            'default' => (int)($uploads['media_max_size'] ?? $defaults['default']),
-        ];
-    }
-
-    private static function extensionFor(string $type, string $mime, string $originalName): string
-    {
-        $map = [
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            'audio/ogg' => 'ogg',
-            'audio/webm' => 'webm',
-            'audio/mpeg' => 'mp3',
-            'audio/wav' => 'wav',
-            'audio/mp4' => 'm4a',
-            'audio/aac' => 'aac',
-            'video/mp4' => 'mp4',
-            'video/webm' => 'webm',
-            'video/ogg' => 'ogv',
-            'video/quicktime' => 'mov',
-        ];
-
-        if ($type === 'file') {
-            $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION) ?? '');
-            $blocked = ['php', 'phtml', 'php3', 'php4', 'php5', 'phar', 'pl', 'py', 'rb', 'cgi', 'exe', 'bat', 'cmd', 'sh', 'com', 'dll', 'js', 'jar', 'html', 'htm'];
-            if ($ext === '' || in_array($ext, $blocked, true)) {
-                return $map[$mime] ?? 'bin';
-            }
-            return $ext;
+        $name = str_replace(["\0", "\r", "\n"], '', $name);
+        $name = trim($name);
+        if ($name === '') {
+            $name = 'file';
         }
-
-        return $map[$mime] ?? 'bin';
+        if (mb_strlen($name) > 255) {
+            $name = mb_substr($name, 0, 255);
+        }
+        return $name;
     }
 
     private static function isBlockedFile(string $ext, string $mime): bool
@@ -441,29 +427,34 @@ class UploadController
         return false;
     }
 
-    private static function sanitizeInt($value, int $min, int $max): ?int
+    private static function extensionFor(string $type, string $mime, string $originalName): string
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
-        $intVal = (int)$value;
-        if ($intVal < $min || $intVal > $max) {
-            return null;
-        }
-        return $intVal;
-    }
+        $map = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'audio/ogg' => 'ogg',
+            'audio/webm' => 'webm',
+            'audio/mpeg' => 'mp3',
+            'audio/wav' => 'wav',
+            'audio/mp4' => 'm4a',
+            'audio/aac' => 'aac',
+            'video/mp4' => 'mp4',
+            'video/webm' => 'webm',
+            'video/ogg' => 'ogv',
+            'video/quicktime' => 'mov',
+        ];
 
-    private static function safeOriginalName(string $name): string
-    {
-        $name = str_replace(["\0", "\r", "\n"], '', $name);
-        $name = trim($name);
-        if ($name === '') {
-            $name = 'file';
+        if ($type === 'file') {
+            $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION) ?? '');
+            $blocked = ['php', 'phtml', 'php3', 'php4', 'php5', 'phar', 'pl', 'py', 'rb', 'cgi', 'exe', 'bat', 'cmd', 'sh', 'com', 'dll', 'js', 'jar', 'html', 'htm'];
+            if ($ext === '' || in_array($ext, $blocked, true)) {
+                return $map[$mime] ?? 'bin';
+            }
+            return $ext;
         }
-        if (mb_strlen($name) > 255) {
-            $name = mb_substr($name, 0, 255);
-        }
-        return $name;
+
+        return $map[$mime] ?? 'bin';
     }
 
     private static function createImageThumbnail(string $source, string $mediaDir, array $uploadsCfg): ?string
@@ -520,20 +511,16 @@ class UploadController
         return $thumbName;
     }
 
-    private static function createVideoThumbnail(string $source, string $mediaDir, array $uploadsCfg): ?string
+    private static function sanitizeInt($value, int $min, int $max): ?int
     {
-        $ffmpeg = $uploadsCfg['ffmpeg_path'] ?? '';
-        if ($ffmpeg === '' || !is_executable($ffmpeg) || !self::canRunMediaProcess($uploadsCfg)) {
+        if ($value === null || $value === '') {
             return null;
         }
-        $thumbName = 'vthumb_' . bin2hex(random_bytes(8)) . '.jpg';
-        $thumbPath = rtrim($mediaDir, '/') . '/' . $thumbName;
-        $timeout = self::mediaProcessTimeoutSeconds($uploadsCfg);
-        self::runMediaProcess([$ffmpeg, '-y', '-i', $source, '-frames:v', '1', '-q:v', '3', '-vf', 'scale=480:-1', $thumbPath], $timeout);
-        if (!file_exists($thumbPath)) {
+        $intVal = (int)$value;
+        if ($intVal < $min || $intVal > $max) {
             return null;
         }
-        return $thumbName;
+        return $intVal;
     }
 
     private static function probeDuration(array $uploadsCfg, string $source): ?int
@@ -582,6 +569,16 @@ class UploadController
             return false;
         }
         return true;
+    }
+
+    private static function isFunctionDisabled(string $name): bool
+    {
+        $raw = ini_get('disable_functions');
+        if (!is_string($raw) || trim($raw) === '') {
+            return false;
+        }
+        $list = array_map('trim', explode(',', strtolower($raw)));
+        return in_array(strtolower($name), $list, true);
     }
 
     private static function mediaProcessTimeoutSeconds(array $uploadsCfg): int
@@ -659,24 +656,28 @@ class UploadController
         return trim($stdout);
     }
 
-    private static function isFunctionDisabled(string $name): bool
+    private static function createVideoThumbnail(string $source, string $mediaDir, array $uploadsCfg): ?string
     {
-        $raw = ini_get('disable_functions');
-        if (!is_string($raw) || trim($raw) === '') {
-            return false;
+        $ffmpeg = $uploadsCfg['ffmpeg_path'] ?? '';
+        if ($ffmpeg === '' || !is_executable($ffmpeg) || !self::canRunMediaProcess($uploadsCfg)) {
+            return null;
         }
-        $list = array_map('trim', explode(',', strtolower($raw)));
-        return in_array(strtolower($name), $list, true);
+        $thumbName = 'vthumb_' . bin2hex(random_bytes(8)) . '.jpg';
+        $thumbPath = rtrim($mediaDir, '/') . '/' . $thumbName;
+        $timeout = self::mediaProcessTimeoutSeconds($uploadsCfg);
+        self::runMediaProcess([$ffmpeg, '-y', '-i', $source, '-frames:v', '1', '-q:v', '3', '-vf', 'scale=480:-1', $thumbPath], $timeout);
+        if (!file_exists($thumbPath)) {
+            return null;
+        }
+        return $thumbName;
     }
 
-    private static function enforceBodyLimit(array $config): void
+    private static function sumIncomingBytes(array $files): int
     {
-        $max = (int)($config['rate_limits']['max_body_bytes']['upload'] ?? 0);
-        if ($max <= 0) {
-            return;
+        $sum = 0;
+        foreach ($files as $file) {
+            $sum += max(0, (int)($file['size'] ?? 0));
         }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
+        return $sum;
     }
 }

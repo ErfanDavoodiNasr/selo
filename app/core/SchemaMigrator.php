@@ -43,33 +43,6 @@ class SchemaMigrator
         return self::applySql($pdo, $sql);
     }
 
-    public static function applyPerformanceIndexes(PDO $pdo, string $prefix): int
-    {
-        if (!Database::isSafePrefix($prefix)) {
-            throw new RuntimeException('Unsafe table prefix.');
-        }
-
-        $added = 0;
-        foreach (self::PERFORMANCE_INDEXES as $tableSuffix => $indexes) {
-            $table = $prefix . $tableSuffix;
-            if (!Database::isSafeIdentifier($table)) {
-                throw new RuntimeException('Unsafe table name.');
-            }
-            if (!self::tableExists($pdo, $table)) {
-                continue;
-            }
-            foreach ($indexes as $indexName => $definition) {
-                if (self::indexExists($pdo, $table, $indexName)) {
-                    continue;
-                }
-                $pdo->exec('ALTER TABLE `' . $table . '` ADD INDEX `' . $indexName . '` ' . $definition);
-                $added++;
-            }
-        }
-
-        return $added;
-    }
-
     public static function applySql(PDO $pdo, string $sql): int
     {
         $count = 0;
@@ -155,6 +128,33 @@ class SchemaMigrator
             $slashes++;
         }
         return ($slashes % 2) === 1;
+    }
+
+    public static function applyPerformanceIndexes(PDO $pdo, string $prefix): int
+    {
+        if (!Database::isSafePrefix($prefix)) {
+            throw new RuntimeException('Unsafe table prefix.');
+        }
+
+        $added = 0;
+        foreach (self::PERFORMANCE_INDEXES as $tableSuffix => $indexes) {
+            $table = $prefix . $tableSuffix;
+            if (!Database::isSafeIdentifier($table)) {
+                throw new RuntimeException('Unsafe table name.');
+            }
+            if (!self::tableExists($pdo, $table)) {
+                continue;
+            }
+            foreach ($indexes as $indexName => $definition) {
+                if (self::indexExists($pdo, $table, $indexName)) {
+                    continue;
+                }
+                $pdo->exec('ALTER TABLE `' . $table . '` ADD INDEX `' . $indexName . '` ' . $definition);
+                $added++;
+            }
+        }
+
+        return $added;
     }
 
     private static function tableExists(PDO $pdo, string $table): bool

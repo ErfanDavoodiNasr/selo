@@ -12,14 +12,6 @@ class LaravelValidator
 {
     private static ?Factory $factory = null;
 
-    public static function available(): bool
-    {
-        return class_exists(Factory::class)
-            && class_exists(Translator::class)
-            && class_exists(ArrayLoader::class)
-            && class_exists(Filesystem::class);
-    }
-
     public static function passes(array $data, array $rules): bool
     {
         if (!self::available()) {
@@ -27,6 +19,14 @@ class LaravelValidator
         }
 
         return self::factory()->make($data, $rules)->passes();
+    }
+
+    public static function available(): bool
+    {
+        return class_exists(Factory::class)
+            && class_exists(Translator::class)
+            && class_exists(ArrayLoader::class)
+            && class_exists(Filesystem::class);
     }
 
     private static function factory(): Factory

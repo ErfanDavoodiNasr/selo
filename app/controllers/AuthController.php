@@ -1,15 +1,16 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LastSeenService;
+use App\Core\LogContext;
+use App\Core\Logger;
 use App\Core\RateLimiter;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Validator;
-use App\Core\Logger;
-use App\Core\LogContext;
 use PDOException;
 
 class AuthController
@@ -26,6 +27,102 @@ class AuthController
         self::revokeRefreshFromCookie($config);
         self::clearAuthCookies($config);
         Response::json(['ok' => true]);
+    }
+
+    private static function revokeRefreshFromCookie(array $config): void
+    {
+        $raw = self::readRefreshCookie();
+        if ($raw === null) {
+            return;
+        }
+        self::ensureRefreshTokensTable($config);
+        $hash = hash('sha256', $raw);
+        $table = $config['db']['prefix'] . 'refresh_tokens';
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare('UPDATE ' . $table . ' SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL');
+        $stmt->execute([$hash]);
+    }
+
+    private static function readRefreshCookie(): ?string
+    {
+        $token = $_COOKIE[self::REFRESH_COOKIE] ?? null;
+        if (!is_string($token)) {
+            return null;
+        }
+        $token = trim($token);
+        return $token === '' ? null : $token;
+    }
+
+    private static function ensureRefreshTokensTable(array $config): void
+    {
+        if (self::$refreshTableEnsured) {
+            return;
+        }
+        $table = $config['db']['prefix'] . 'refresh_tokens';
+        if (!Database::tableExists($table)) {
+            Response::json(['ok' => false, 'error' => 'ساختار پایگاه‌داده ناقص است. لطفاً migration نصب را اجرا کنید.'], 500);
+        }
+        self::$refreshTableEnsured = true;
+    }
+
+    private static function clearAuthCookies(array $config): void
+    {
+        $secure = self::isSecureRequest();
+        $expireAt = time() - 3600;
+        setcookie('selo_token', '', [
+            'expires' => $expireAt,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        setcookie('selo_csrf', '', [
+            'expires' => $expireAt,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => false,
+            'samesite' => 'Lax',
+        ]);
+        setcookie(self::REFRESH_COOKIE, '', [
+            'expires' => $expireAt,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Strict',
+        ]);
+    }
+
+    private static function isSecureRequest(): bool
+    {
+        if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443')) {
+            return true;
+        }
+
+        $remoteIp = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        if (!self::isTrustedProxy($remoteIp)) {
+            return false;
+        }
+
+        $forwardedProto = trim((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        if ($forwardedProto === '') {
+            return false;
+        }
+        $firstProto = strtolower(trim(explode(',', $forwardedProto)[0]));
+        return $firstProto === 'https';
+    }
+
+    private static function isTrustedProxy(string $ip): bool
+    {
+        if ($ip === '' || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        $raw = trim((string)getenv('SELO_TRUSTED_PROXIES'));
+        if ($raw === '') {
+            return false;
+        }
+        $proxies = array_filter(array_map('trim', explode(',', $raw)));
+        return in_array($ip, $proxies, true);
     }
 
     public static function refresh(array $config): void
@@ -82,6 +179,55 @@ class AuthController
         self::setAuthCookiesWithCsrf($config, (string)$token, (string)$csrfToken);
         self::setRefreshCookie($config, $newRefresh);
         Response::json(['ok' => true, 'data' => ['token' => (string)$token, 'csrf_token' => (string)$csrfToken]]);
+    }
+
+    private static function refreshTtlSeconds(array $config): int
+    {
+        $ttl = (int)($config['app']['refresh_ttl_seconds'] ?? (60 * 60 * 24 * 30));
+        if ($ttl <= 0) {
+            $ttl = 60 * 60 * 24 * 30;
+        }
+        return $ttl;
+    }
+
+    private static function generateCsrfToken(): string
+    {
+        return bin2hex(random_bytes(32));
+    }
+
+    private static function setAuthCookiesWithCsrf(array $config, string $token, string $csrfToken): void
+    {
+        $ttlSeconds = (int)($config['app']['jwt_ttl_seconds'] ?? 3600);
+        if ($ttlSeconds <= 0) {
+            $ttlSeconds = 3600;
+        }
+        $secure = self::isSecureRequest();
+        setcookie('selo_token', $token, [
+            'expires' => time() + $ttlSeconds,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        setcookie('selo_csrf', $csrfToken, [
+            'expires' => time() + $ttlSeconds,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => false,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    private static function setRefreshCookie(array $config, string $token): void
+    {
+        $secure = self::isSecureRequest();
+        setcookie(self::REFRESH_COOKIE, $token, [
+            'expires' => time() + self::refreshTtlSeconds($config),
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Strict',
+        ]);
     }
 
     public static function register(array $config): void
@@ -152,6 +298,48 @@ class AuthController
         Response::json(['ok' => true, 'data' => ['token' => $token, 'csrf_token' => $csrfToken]]);
     }
 
+    private static function enforceBodyLimit(array $config, string $endpoint): void
+    {
+        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
+        if ($max <= 0) {
+            return;
+        }
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        }
+    }
+
+    private static function isUniqueViolation(PDOException $e): bool
+    {
+        $sqlState = (string)$e->getCode();
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+        return $sqlState === '23000' || $driverCode === 1062;
+    }
+
+    private static function setAuthCookies(array $config, string $token): string
+    {
+        $ttlSeconds = (int)($config['app']['jwt_ttl_seconds'] ?? 3600);
+        if ($ttlSeconds <= 0) {
+            $ttlSeconds = 3600;
+        }
+        $csrfToken = self::generateCsrfToken();
+        self::setAuthCookiesWithCsrf($config, $token, $csrfToken);
+        return $csrfToken;
+    }
+
+    private static function issueRefreshToken(array $config, int $userId): void
+    {
+        self::ensureRefreshTokensTable($config);
+        $raw = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $raw);
+        $expiresAt = date('Y-m-d H:i:s', time() + self::refreshTtlSeconds($config));
+        $table = $config['db']['prefix'] . 'refresh_tokens';
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare('INSERT INTO ' . $table . ' (user_id, token_hash, expires_at, created_at, revoked_at, rotated_from_id) VALUES (?, ?, ?, NOW(), NULL, NULL)');
+        $stmt->execute([$userId, $hash, $expiresAt]);
+        self::setRefreshCookie($config, $raw);
+    }
+
     public static function login(array $config): void
     {
         self::enforceBodyLimit($config, 'login');
@@ -199,193 +387,6 @@ class AuthController
         LastSeenService::touch($config, (int)$user['id']);
         Logger::info('login_success', ['user_id' => (int)$user['id'], 'username' => $user['username']], 'auth');
         Response::json(['ok' => true, 'data' => ['token' => $token, 'csrf_token' => $csrfToken]]);
-    }
-
-    private static function setAuthCookies(array $config, string $token): string
-    {
-        $ttlSeconds = (int)($config['app']['jwt_ttl_seconds'] ?? 3600);
-        if ($ttlSeconds <= 0) {
-            $ttlSeconds = 3600;
-        }
-        $csrfToken = self::generateCsrfToken();
-        self::setAuthCookiesWithCsrf($config, $token, $csrfToken);
-        return $csrfToken;
-    }
-
-    private static function setAuthCookiesWithCsrf(array $config, string $token, string $csrfToken): void
-    {
-        $ttlSeconds = (int)($config['app']['jwt_ttl_seconds'] ?? 3600);
-        if ($ttlSeconds <= 0) {
-            $ttlSeconds = 3600;
-        }
-        $secure = self::isSecureRequest();
-        setcookie('selo_token', $token, [
-            'expires' => time() + $ttlSeconds,
-            'path' => '/',
-            'secure' => $secure,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-        setcookie('selo_csrf', $csrfToken, [
-            'expires' => time() + $ttlSeconds,
-            'path' => '/',
-            'secure' => $secure,
-            'httponly' => false,
-            'samesite' => 'Lax',
-        ]);
-    }
-
-    private static function clearAuthCookies(array $config): void
-    {
-        $secure = self::isSecureRequest();
-        $expireAt = time() - 3600;
-        setcookie('selo_token', '', [
-            'expires' => $expireAt,
-            'path' => '/',
-            'secure' => $secure,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-        setcookie('selo_csrf', '', [
-            'expires' => $expireAt,
-            'path' => '/',
-            'secure' => $secure,
-            'httponly' => false,
-            'samesite' => 'Lax',
-        ]);
-        setcookie(self::REFRESH_COOKIE, '', [
-            'expires' => $expireAt,
-            'path' => '/',
-            'secure' => $secure,
-            'httponly' => true,
-            'samesite' => 'Strict',
-        ]);
-    }
-
-    private static function isSecureRequest(): bool
-    {
-        if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443')) {
-            return true;
-        }
-
-        $remoteIp = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
-        if (!self::isTrustedProxy($remoteIp)) {
-            return false;
-        }
-
-        $forwardedProto = trim((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
-        if ($forwardedProto === '') {
-            return false;
-        }
-        $firstProto = strtolower(trim(explode(',', $forwardedProto)[0]));
-        return $firstProto === 'https';
-    }
-
-    private static function generateCsrfToken(): string
-    {
-        return bin2hex(random_bytes(32));
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
-    }
-
-    private static function isUniqueViolation(PDOException $e): bool
-    {
-        $sqlState = (string)$e->getCode();
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-        return $sqlState === '23000' || $driverCode === 1062;
-    }
-
-    private static function refreshTtlSeconds(array $config): int
-    {
-        $ttl = (int)($config['app']['refresh_ttl_seconds'] ?? (60 * 60 * 24 * 30));
-        if ($ttl <= 0) {
-            $ttl = 60 * 60 * 24 * 30;
-        }
-        return $ttl;
-    }
-
-    private static function readRefreshCookie(): ?string
-    {
-        $token = $_COOKIE[self::REFRESH_COOKIE] ?? null;
-        if (!is_string($token)) {
-            return null;
-        }
-        $token = trim($token);
-        return $token === '' ? null : $token;
-    }
-
-    private static function setRefreshCookie(array $config, string $token): void
-    {
-        $secure = self::isSecureRequest();
-        setcookie(self::REFRESH_COOKIE, $token, [
-            'expires' => time() + self::refreshTtlSeconds($config),
-            'path' => '/',
-            'secure' => $secure,
-            'httponly' => true,
-            'samesite' => 'Strict',
-        ]);
-    }
-
-    private static function issueRefreshToken(array $config, int $userId): void
-    {
-        self::ensureRefreshTokensTable($config);
-        $raw = bin2hex(random_bytes(32));
-        $hash = hash('sha256', $raw);
-        $expiresAt = date('Y-m-d H:i:s', time() + self::refreshTtlSeconds($config));
-        $table = $config['db']['prefix'] . 'refresh_tokens';
-        $pdo = Database::pdo();
-        $stmt = $pdo->prepare('INSERT INTO ' . $table . ' (user_id, token_hash, expires_at, created_at, revoked_at, rotated_from_id) VALUES (?, ?, ?, NOW(), NULL, NULL)');
-        $stmt->execute([$userId, $hash, $expiresAt]);
-        self::setRefreshCookie($config, $raw);
-    }
-
-    private static function revokeRefreshFromCookie(array $config): void
-    {
-        $raw = self::readRefreshCookie();
-        if ($raw === null) {
-            return;
-        }
-        self::ensureRefreshTokensTable($config);
-        $hash = hash('sha256', $raw);
-        $table = $config['db']['prefix'] . 'refresh_tokens';
-        $pdo = Database::pdo();
-        $stmt = $pdo->prepare('UPDATE ' . $table . ' SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL');
-        $stmt->execute([$hash]);
-    }
-
-    private static function ensureRefreshTokensTable(array $config): void
-    {
-        if (self::$refreshTableEnsured) {
-            return;
-        }
-        $table = $config['db']['prefix'] . 'refresh_tokens';
-        if (!Database::tableExists($table)) {
-            Response::json(['ok' => false, 'error' => 'ساختار پایگاه‌داده ناقص است. لطفاً migration نصب را اجرا کنید.'], 500);
-        }
-        self::$refreshTableEnsured = true;
-    }
-
-    private static function isTrustedProxy(string $ip): bool
-    {
-        if ($ip === '' || filter_var($ip, FILTER_VALIDATE_IP) === false) {
-            return false;
-        }
-        $raw = trim((string)getenv('SELO_TRUSTED_PROXIES'));
-        if ($raw === '') {
-            return false;
-        }
-        $proxies = array_filter(array_map('trim', explode(',', $raw)));
-        return in_array($ip, $proxies, true);
     }
 
 }

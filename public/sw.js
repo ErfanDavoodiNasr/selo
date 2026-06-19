@@ -1,5 +1,7 @@
 const CACHE_PREFIX = 'selo-static';
-const CACHE_VERSION = '2026-05-27-1';
+// Bump this ONLY when the SW caching logic itself changes, not on every deploy.
+// Asset cache invalidation is handled by Vite's content-hashed filenames.
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 
 function scopeBasePath() {
@@ -33,6 +35,7 @@ const PRECACHE_URLS = [
     withBase('/assets/css/fonts.css'),
     withBase('/assets/build/messenger.css'),
     withBase('/assets/build/messenger.js'),
+    withBase('/assets/vendor/icons.svg'),
     withBase('/assets/vendor/fonts/vazirmatn-arabic.woff2'),
     withBase('/assets/vendor/fonts/vazirmatn-latin.woff2'),
     withBase('/assets/vendor/fonts/material-symbols-rounded.woff2')
@@ -122,7 +125,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    if (scopedPath.startsWith('/assets/') || scopedPath === '/sw.js') {
+    if (scopedPath.startsWith('/assets/') || scopedPath === '/sw.js' || scopedPath.startsWith('/emojis/')) {
         event.respondWith(cacheFirst(request));
         return;
     }

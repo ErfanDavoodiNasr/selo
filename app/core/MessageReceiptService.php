@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class MessageReceiptService
@@ -86,6 +87,7 @@ class MessageReceiptService
                 ON mr.message_id = m.id AND mr.user_id = ? AND mr.status = ?
             WHERE m.conversation_id IS NOT NULL
               AND m.recipient_id = ?
+              AND m.sender_id != ?
               AND m.is_deleted_for_all = 0
               AND mr.id IS NULL
               AND NOT EXISTS (
@@ -93,7 +95,7 @@ class MessageReceiptService
                 WHERE md.message_id = m.id AND md.user_id = ?
               )';
         $stmt = $pdo->prepare($totalSql);
-        $stmt->execute([$userId, 'seen', $userId, $userId]);
+        $stmt->execute([$userId, 'seen', $userId, $userId, $userId]);
         $total = (int)($stmt->fetchColumn() ?: 0);
 
         $mapSql = 'SELECT m.conversation_id, COUNT(*) AS unread
@@ -102,6 +104,7 @@ class MessageReceiptService
                 ON mr.message_id = m.id AND mr.user_id = ? AND mr.status = ?
             WHERE m.conversation_id IS NOT NULL
               AND m.recipient_id = ?
+              AND m.sender_id != ?
               AND m.is_deleted_for_all = 0
               AND mr.id IS NULL
               AND NOT EXISTS (
@@ -110,7 +113,7 @@ class MessageReceiptService
               )
             GROUP BY m.conversation_id';
         $mapStmt = $pdo->prepare($mapSql);
-        $mapStmt->execute([$userId, 'seen', $userId, $userId]);
+        $mapStmt->execute([$userId, 'seen', $userId, $userId, $userId]);
         $mapRows = $mapStmt->fetchAll();
         $byConversation = [];
         foreach ($mapRows as $row) {

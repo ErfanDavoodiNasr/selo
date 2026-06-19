@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class MessageReactionService
@@ -21,11 +22,6 @@ class MessageReactionService
     public static function allowedEmojis(): array
     {
         return self::ALLOWED;
-    }
-
-    public static function isAllowed(string $emoji): bool
-    {
-        return in_array($emoji, self::ALLOWED, true);
     }
 
     public static function hydrate(array $config, array $messages, int $userId): array
@@ -165,5 +161,10 @@ class MessageReactionService
                 'current_user_reaction' => $current,
             ],
         ];
+    }
+
+    public static function isAllowed(string $emoji): bool
+    {
+        return in_array($emoji, self::ALLOWED, true);
     }
 }

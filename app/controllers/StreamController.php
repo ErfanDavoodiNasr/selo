@@ -1,16 +1,17 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
-use App\Core\PresenceService;
-use App\Core\MessageAttachmentService;
-use App\Core\MessageReceiptService;
-use App\Core\MessageReactionService;
-use App\Core\Request;
-use App\Core\Response;
 use App\Core\Filesystem;
 use App\Core\LogContext;
+use App\Core\MessageAttachmentService;
+use App\Core\MessageReactionService;
+use App\Core\MessageReceiptService;
+use App\Core\PresenceService;
+use App\Core\Request;
+use App\Core\Response;
 
 class StreamController
 {
@@ -26,6 +27,23 @@ class StreamController
             exit;
         }
         Response::json(['ok' => false, 'error' => 'SSE در این محیط غیرفعال است.'], 409);
+    }
+
+    private static function resolveUser(array $config): ?array
+    {
+        $user = Auth::user($config);
+        if ($user) {
+            return $user;
+        }
+        $cookieToken = $_COOKIE['selo_token'] ?? null;
+        if (!is_string($cookieToken)) {
+            return null;
+        }
+        $cookieToken = trim($cookieToken);
+        if ($cookieToken === '') {
+            return null;
+        }
+        return Auth::userFromToken($config, $cookieToken);
     }
 
     public static function poll(array $config): void
@@ -122,50 +140,11 @@ class StreamController
         @fclose($lock['handle']);
     }
 
-    private static function resolveUser(array $config): ?array
-    {
-        $user = Auth::user($config);
-        if ($user) {
-            return $user;
-        }
-        $cookieToken = $_COOKIE['selo_token'] ?? null;
-        if (!is_string($cookieToken)) {
-            return null;
-        }
-        $cookieToken = trim($cookieToken);
-        if ($cookieToken === '') {
-            return null;
-        }
-        return Auth::userFromToken($config, $cookieToken);
-    }
-
     private static function collectEvents(array $config, int $userId, int $lastMessageId, int $lastReceiptId, bool $includeReceipts = true): array
     {
         $messages = self::fetchMessages($config, $userId, $lastMessageId);
         $receipts = $includeReceipts ? self::fetchReceipts($config, $userId, $lastReceiptId) : [];
         return ['messages' => $messages, 'receipts' => $receipts];
-    }
-
-    private static function fetchReceipts(array $config, int $userId, int $lastReceiptId): array
-    {
-        $pdo = Database::pdo();
-        $limit = max(20, min(100, (int)($config['realtime']['stream_receipt_limit'] ?? 80)));
-        $sql = 'SELECT mr.id, mr.message_id, mr.user_id, mr.status, mr.created_at
-            FROM ' . $config['db']['prefix'] . 'message_receipts mr
-            JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = mr.message_id
-            WHERE mr.id > ? AND m.sender_id = ?
-            ORDER BY mr.id ASC
-            LIMIT ' . $limit;
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([$lastReceiptId, $userId]);
-        $rows = $stmt->fetchAll();
-        foreach ($rows as &$row) {
-            $row['id'] = (int)$row['id'];
-            $row['message_id'] = (int)$row['message_id'];
-            $row['user_id'] = (int)$row['user_id'];
-        }
-        unset($row);
-        return $rows;
     }
 
     private static function fetchMessages(array $config, int $userId, int $lastMessageId): array
@@ -281,5 +260,27 @@ class StreamController
         }
 
         return $messages;
+    }
+
+    private static function fetchReceipts(array $config, int $userId, int $lastReceiptId): array
+    {
+        $pdo = Database::pdo();
+        $limit = max(20, min(100, (int)($config['realtime']['stream_receipt_limit'] ?? 80)));
+        $sql = 'SELECT mr.id, mr.message_id, mr.user_id, mr.status, mr.created_at
+            FROM ' . $config['db']['prefix'] . 'message_receipts mr
+            JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = mr.message_id
+            WHERE mr.id > ? AND m.sender_id = ?
+            ORDER BY mr.id ASC
+            LIMIT ' . $limit;
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$lastReceiptId, $userId]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            $row['message_id'] = (int)$row['message_id'];
+            $row['user_id'] = (int)$row['user_id'];
+        }
+        unset($row);
+        return $rows;
     }
 }

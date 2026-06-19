@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class ImageSafety
@@ -57,17 +58,6 @@ class ImageSafety
         ];
     }
 
-    private static function availableMemoryBytes(): ?int
-    {
-        $limit = self::memoryLimitBytes();
-        if ($limit === null || $limit <= 0) {
-            return null; // unlimited or unknown
-        }
-        $used = memory_get_usage(true);
-        $available = $limit - $used;
-        return $available > 0 ? $available : 0;
-    }
-
     private static function sharedHostPixelsCap(): ?int
     {
         $limit = self::memoryLimitBytes();
@@ -113,5 +103,16 @@ class ImageSafety
             default:
                 return $num;
         }
+    }
+
+    private static function availableMemoryBytes(): ?int
+    {
+        $limit = self::memoryLimitBytes();
+        if ($limit === null || $limit <= 0) {
+            return null; // unlimited or unknown
+        }
+        $used = memory_get_usage(true);
+        $available = $limit - $used;
+        return $available > 0 ? $available : 0;
     }
 }

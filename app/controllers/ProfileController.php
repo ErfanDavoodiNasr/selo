@@ -1,14 +1,15 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
-use App\Core\UploadPaths;
-use App\Core\Response;
-use App\Core\ImageSafety;
 use App\Core\Filesystem;
+use App\Core\ImageSafety;
 use App\Core\RateLimiter;
 use App\Core\Request;
+use App\Core\Response;
+use App\Core\UploadPaths;
 
 class ProfileController
 {
@@ -97,68 +98,24 @@ class ProfileController
         Response::json(['ok' => true, 'data' => ['photo_id' => $photoId]]);
     }
 
-    public static function setActive(array $config): void
+    private static function guardWrite(array $config, string $endpoint, int $userId): void
     {
-        $user = Auth::requireUser($config);
-        self::guardWrite($config, 'profile_photo_set_active', (int)$user['id']);
-        $data = json_decode(file_get_contents('php://input'), true) ?: [];
-        $photoId = (int)($data['photo_id'] ?? 0);
-        if ($photoId <= 0) {
-            Response::json(['ok' => false, 'error' => 'شناسه عکس نامعتبر است.'], 422);
+        self::enforceBodyLimit($config, $endpoint);
+        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
+            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
         }
-        self::setActiveInternal($config, $user['id'], $photoId, true);
-        Response::json(['ok' => true]);
+        RateLimiter::hitEndpoint($config, $endpoint, $userId);
     }
 
-    public static function deletePhoto(array $config, int $photoId): void
+    private static function enforceBodyLimit(array $config, string $endpoint): void
     {
-        $user = Auth::requireUser($config);
-        self::guardWrite($config, 'profile_photo_delete', (int)$user['id']);
-        if ($photoId <= 0) {
-            Response::json(['ok' => false, 'error' => 'شناسه عکس نامعتبر است.'], 422);
+        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
+        if ($max <= 0) {
+            return;
         }
-        $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT file_name, thumbnail_name, is_active FROM ' . $config['db']['prefix'] . 'user_profile_photos WHERE id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1');
-        $stmt->execute([$photoId, $user['id']]);
-        $photo = $stmt->fetch();
-        if (!$photo) {
-            Response::json(['ok' => false, 'error' => 'عکس یافت نشد.'], 404);
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
         }
-
-        $now = date('Y-m-d H:i:s');
-        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'user_profile_photos SET is_active = 0, deleted_at = ? WHERE id = ? AND user_id = ?')->execute([$now, $photoId, $user['id']]);
-        if ((int)$photo['is_active'] === 1) {
-            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'users SET active_photo_id = NULL WHERE id = ?')->execute([$user['id']]);
-        }
-
-        $uploadDir = rtrim(UploadPaths::baseDir($config), '/');
-        $path = $uploadDir . '/' . $photo['file_name'];
-        if (is_file($path)) {
-            @unlink($path);
-        }
-        if (!empty($photo['thumbnail_name'])) {
-            $thumbPath = $uploadDir . '/' . $photo['thumbnail_name'];
-            if (is_file($thumbPath)) {
-                @unlink($thumbPath);
-            }
-        }
-
-        Response::json(['ok' => true]);
-    }
-
-    private static function setActiveInternal(array $config, int $userId, int $photoId, bool $validate = false): void
-    {
-        $pdo = Database::pdo();
-        if ($validate) {
-            $check = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'user_profile_photos WHERE id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1');
-            $check->execute([$photoId, $userId]);
-            if (!$check->fetch()) {
-                Response::json(['ok' => false, 'error' => 'عکس یافت نشد.'], 404);
-            }
-        }
-        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'user_profile_photos SET is_active = 0 WHERE user_id = ?')->execute([$userId]);
-        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'user_profile_photos SET is_active = 1 WHERE id = ? AND user_id = ? AND deleted_at IS NULL')->execute([$photoId, $userId]);
-        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'users SET active_photo_id = ? WHERE id = ?')->execute([$photoId, $userId]);
     }
 
     private static function createThumbnail(string $source, string $uploadDir, string $mime, array $uploadsCfg = []): ?string
@@ -212,23 +169,67 @@ class ProfileController
         return $thumbName;
     }
 
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
+    private static function setActiveInternal(array $config, int $userId, int $photoId, bool $validate = false): void
     {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        $pdo = Database::pdo();
+        if ($validate) {
+            $check = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'user_profile_photos WHERE id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1');
+            $check->execute([$photoId, $userId]);
+            if (!$check->fetch()) {
+                Response::json(['ok' => false, 'error' => 'عکس یافت نشد.'], 404);
+            }
         }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
+        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'user_profile_photos SET is_active = 0 WHERE user_id = ?')->execute([$userId]);
+        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'user_profile_photos SET is_active = 1 WHERE id = ? AND user_id = ? AND deleted_at IS NULL')->execute([$photoId, $userId]);
+        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'users SET active_photo_id = ? WHERE id = ?')->execute([$photoId, $userId]);
     }
 
-    private static function enforceBodyLimit(array $config, string $endpoint): void
+    public static function setActive(array $config): void
     {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
+        $user = Auth::requireUser($config);
+        self::guardWrite($config, 'profile_photo_set_active', (int)$user['id']);
+        $data = json_decode(file_get_contents('php://input'), true) ?: [];
+        $photoId = (int)($data['photo_id'] ?? 0);
+        if ($photoId <= 0) {
+            Response::json(['ok' => false, 'error' => 'شناسه عکس نامعتبر است.'], 422);
         }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        self::setActiveInternal($config, $user['id'], $photoId, true);
+        Response::json(['ok' => true]);
+    }
+
+    public static function deletePhoto(array $config, int $photoId): void
+    {
+        $user = Auth::requireUser($config);
+        self::guardWrite($config, 'profile_photo_delete', (int)$user['id']);
+        if ($photoId <= 0) {
+            Response::json(['ok' => false, 'error' => 'شناسه عکس نامعتبر است.'], 422);
         }
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare('SELECT file_name, thumbnail_name, is_active FROM ' . $config['db']['prefix'] . 'user_profile_photos WHERE id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1');
+        $stmt->execute([$photoId, $user['id']]);
+        $photo = $stmt->fetch();
+        if (!$photo) {
+            Response::json(['ok' => false, 'error' => 'عکس یافت نشد.'], 404);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'user_profile_photos SET is_active = 0, deleted_at = ? WHERE id = ? AND user_id = ?')->execute([$now, $photoId, $user['id']]);
+        if ((int)$photo['is_active'] === 1) {
+            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'users SET active_photo_id = NULL WHERE id = ?')->execute([$user['id']]);
+        }
+
+        $uploadDir = rtrim(UploadPaths::baseDir($config), '/');
+        $path = $uploadDir . '/' . $photo['file_name'];
+        if (is_file($path)) {
+            @unlink($path);
+        }
+        if (!empty($photo['thumbnail_name'])) {
+            $thumbPath = $uploadDir . '/' . $photo['thumbnail_name'];
+            if (is_file($thumbPath)) {
+                @unlink($thumbPath);
+            }
+        }
+
+        Response::json(['ok' => true]);
     }
 }

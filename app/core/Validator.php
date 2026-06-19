@@ -27,7 +27,7 @@ class Validator
 
     public static function usernameEndsWithGroup(string $username): bool
     {
-        return (bool) preg_match('/group$/', strtolower($username));
+        return (bool)preg_match('/group$/', strtolower($username));
     }
 
     public static function groupHandle(string $handle): bool
@@ -39,7 +39,7 @@ class Validator
         if (!preg_match('/^[a-z0-9_]+$/', $handle)) {
             return false;
         }
-        return (bool) preg_match('/group$/', $handle);
+        return (bool)preg_match('/group$/', $handle);
     }
 
     public static function fullName(string $name): bool
@@ -126,7 +126,7 @@ class Validator
             ]);
         }
 
-        return (bool) preg_match('/^[+0-9\s\-]{6,20}$/', $phone);
+        return (bool)preg_match('/^[+0-9\s\-]{6,20}$/', $phone);
     }
 
     public static function messageBody(string $body): bool

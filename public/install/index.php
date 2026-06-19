@@ -1,8 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use App\Core\SchemaMigrator;
-use App\Core\Validator;
+use App\Core\SchemaMigrator;use App\Core\Validator;
 
 $basePath = dirname(__DIR__, 2);
 if (!defined('SELO_SKIP_DB_BOOTSTRAP')) {
@@ -12,11 +11,11 @@ require_once $basePath . '/app/bootstrap.php';
 
 $sessionSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443');
 session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $sessionSecure,
-    'httponly' => true,
-    'samesite' => 'Lax',
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $sessionSecure,
+        'httponly' => true,
+        'samesite' => 'Lax',
 ]);
 session_start();
 
@@ -146,10 +145,10 @@ function parseDurationSeconds(string $valueKey, string $unitKey, int $defaultSec
 
     $unit = strtolower(trim($_POST[$unitKey] ?? ''));
     $unitMap = [
-        'minute' => 60,
-        'hour' => 3600,
-        'day' => 86400,
-        'week' => 604800,
+            'minute' => 60,
+            'hour' => 3600,
+            'day' => 86400,
+            'week' => 604800,
     ];
     if (!isset($unitMap[$unit])) {
         $errors[] = $label . ' واحد نامعتبر است.';
@@ -192,150 +191,150 @@ function normalizeDbPrefix(string $rawPrefix, array &$errors): string
 }
 
 $defaultUploads = [
-    'max_size' => 2 * 1024 * 1024,
-    'media_max_size' => 20 * 1024 * 1024,
-    'user_total_quota_bytes' => 512 * 1024 * 1024,
-    'user_daily_quota_bytes' => 128 * 1024 * 1024,
-    'app_total_quota_bytes' => 2 * 1024 * 1024 * 1024,
-    'app_total_files_limit' => 50000,
-    'pending_ttl_seconds' => 6 * 60 * 60,
-    'gc_max_items' => 25,
-    'photo_max_size' => 5 * 1024 * 1024,
-    'video_max_size' => 25 * 1024 * 1024,
-    'voice_max_size' => 10 * 1024 * 1024,
-    'file_max_size' => 20 * 1024 * 1024,
-    'max_files_per_request' => 10,
-    'max_photos_per_request' => 10,
-    'max_videos_per_request' => 10,
-    'thumbnail_max_size' => 480,
-    'image_max_width' => 8000,
-    'image_max_height' => 8000,
-    'image_max_pixels' => 25000000,
+        'max_size' => 2 * 1024 * 1024,
+        'media_max_size' => 20 * 1024 * 1024,
+        'user_total_quota_bytes' => 512 * 1024 * 1024,
+        'user_daily_quota_bytes' => 128 * 1024 * 1024,
+        'app_total_quota_bytes' => 2 * 1024 * 1024 * 1024,
+        'app_total_files_limit' => 50000,
+        'pending_ttl_seconds' => 6 * 60 * 60,
+        'gc_max_items' => 25,
+        'photo_max_size' => 5 * 1024 * 1024,
+        'video_max_size' => 25 * 1024 * 1024,
+        'voice_max_size' => 10 * 1024 * 1024,
+        'file_max_size' => 20 * 1024 * 1024,
+        'max_files_per_request' => 10,
+        'max_photos_per_request' => 10,
+        'max_videos_per_request' => 10,
+        'thumbnail_max_size' => 480,
+        'image_max_width' => 8000,
+        'image_max_height' => 8000,
+        'image_max_pixels' => 25000000,
 ];
 $defaultRealtime = [
-    'mode' => 'poll',
-    'sse_enabled' => false,
-    'poll_per_user_concurrency' => 1,
-    'poll_per_ip_concurrency' => 4,
-    'sse_retry_ms' => 2000,
-    'sse_heartbeat_seconds' => 20,
-    'sse_max_seconds' => 55,
-    'sse_poll_active_ms' => 300,
-    'sse_poll_min_ms' => 1000,
-    'sse_poll_max_ms' => 5000,
-    'sse_poll_jitter_ms' => 150,
-    'sse_receipt_poll_ms' => 2000,
-    'stream_message_limit' => 60,
-    'stream_receipt_limit' => 80,
-    'stream_hydrate_max_messages' => 40,
+        'mode' => 'poll',
+        'sse_enabled' => false,
+        'poll_per_user_concurrency' => 1,
+        'poll_per_ip_concurrency' => 4,
+        'sse_retry_ms' => 2000,
+        'sse_heartbeat_seconds' => 20,
+        'sse_max_seconds' => 55,
+        'sse_poll_active_ms' => 300,
+        'sse_poll_min_ms' => 1000,
+        'sse_poll_max_ms' => 5000,
+        'sse_poll_jitter_ms' => 150,
+        'sse_receipt_poll_ms' => 2000,
+        'stream_message_limit' => 60,
+        'stream_receipt_limit' => 80,
+        'stream_hydrate_max_messages' => 40,
 ];
 $defaultPresence = [
-    'online_window_seconds' => 60,
-    'ping_interval_seconds' => 15,
-    'last_seen_touch_seconds' => 60,
+        'online_window_seconds' => 60,
+        'ping_interval_seconds' => 15,
+        'last_seen_touch_seconds' => 60,
 ];
 $defaultReactions = [
-    'cooldown_seconds' => 2,
-    'rate_limit' => [
-        'max_attempts' => 12,
-        'window_minutes' => 1,
-        'lock_minutes' => 1,
-        'ttl_hours' => 6,
-    ],
+        'cooldown_seconds' => 2,
+        'rate_limit' => [
+                'max_attempts' => 12,
+                'window_minutes' => 1,
+                'lock_minutes' => 1,
+                'ttl_hours' => 6,
+        ],
 ];
 $defaultRateLimits = [
-    'max_body_bytes' => [
-        'register' => 16 * 1024,
-        'login' => 16 * 1024,
-        'send' => 256 * 1024,
-        'ack' => 128 * 1024,
-        'upload' => 30 * 1024 * 1024,
-        'conversation_start' => 8 * 1024,
-        'group_create' => 64 * 1024,
-        'group_update' => 64 * 1024,
-        'group_join' => 16 * 1024,
-        'group_invite' => 16 * 1024,
-        'group_remove_member' => 4 * 1024,
-        'me_update' => 24 * 1024,
-        'me_settings' => 8 * 1024,
-        'mark_read' => 16 * 1024,
-        'delete_for_me' => 8 * 1024,
-        'delete_for_everyone' => 8 * 1024,
-        'react' => 8 * 1024,
-        'profile_photo_upload' => 8 * 1024 * 1024,
-        'profile_photo_set_active' => 8 * 1024,
-        'profile_photo_delete' => 4 * 1024,
-    ],
-    'max_array_items' => [
-        'send_media_ids' => 20,
-        'ack_message_ids' => 500,
-    ],
-    'endpoints' => [
-        'ttl_hours' => 24,
-        'default' => [
-            'ip_burst' => 60,
-            'user_burst' => 40,
-            'window_seconds' => 60,
-            'base_ban_seconds' => 15,
-            'max_ban_seconds' => 900,
-            'max_penalty_level' => 8,
+        'max_body_bytes' => [
+                'register' => 16 * 1024,
+                'login' => 16 * 1024,
+                'send' => 256 * 1024,
+                'ack' => 128 * 1024,
+                'upload' => 30 * 1024 * 1024,
+                'conversation_start' => 8 * 1024,
+                'group_create' => 64 * 1024,
+                'group_update' => 64 * 1024,
+                'group_join' => 16 * 1024,
+                'group_invite' => 16 * 1024,
+                'group_remove_member' => 4 * 1024,
+                'me_update' => 24 * 1024,
+                'me_settings' => 8 * 1024,
+                'mark_read' => 16 * 1024,
+                'delete_for_me' => 8 * 1024,
+                'delete_for_everyone' => 8 * 1024,
+                'react' => 8 * 1024,
+                'profile_photo_upload' => 8 * 1024 * 1024,
+                'profile_photo_set_active' => 8 * 1024,
+                'profile_photo_delete' => 4 * 1024,
         ],
-        'register' => [
-            'ip_burst' => 12,
-            'user_burst' => 12,
-            'window_seconds' => 60,
-            'base_ban_seconds' => 60,
-            'max_ban_seconds' => 3600,
-            'max_penalty_level' => 10,
+        'max_array_items' => [
+                'send_media_ids' => 20,
+                'ack_message_ids' => 500,
         ],
-        'login' => [
-            'ip_burst' => 30,
-            'user_burst' => 30,
-            'window_seconds' => 60,
-            'base_ban_seconds' => 30,
-            'max_ban_seconds' => 1800,
-            'max_penalty_level' => 9,
+        'endpoints' => [
+                'ttl_hours' => 24,
+                'default' => [
+                        'ip_burst' => 60,
+                        'user_burst' => 40,
+                        'window_seconds' => 60,
+                        'base_ban_seconds' => 15,
+                        'max_ban_seconds' => 900,
+                        'max_penalty_level' => 8,
+                ],
+                'register' => [
+                        'ip_burst' => 12,
+                        'user_burst' => 12,
+                        'window_seconds' => 60,
+                        'base_ban_seconds' => 60,
+                        'max_ban_seconds' => 3600,
+                        'max_penalty_level' => 10,
+                ],
+                'login' => [
+                        'ip_burst' => 30,
+                        'user_burst' => 30,
+                        'window_seconds' => 60,
+                        'base_ban_seconds' => 30,
+                        'max_ban_seconds' => 1800,
+                        'max_penalty_level' => 9,
+                ],
+                'upload' => [
+                        'ip_burst' => 15,
+                        'user_burst' => 10,
+                        'window_seconds' => 60,
+                        'base_ban_seconds' => 30,
+                        'max_ban_seconds' => 1800,
+                        'max_penalty_level' => 9,
+                ],
+                'send' => [
+                        'ip_burst' => 120,
+                        'user_burst' => 80,
+                        'window_seconds' => 60,
+                        'base_ban_seconds' => 10,
+                        'max_ban_seconds' => 600,
+                        'max_penalty_level' => 8,
+                ],
+                'ack' => [
+                        'ip_burst' => 200,
+                        'user_burst' => 160,
+                        'window_seconds' => 60,
+                        'base_ban_seconds' => 5,
+                        'max_ban_seconds' => 300,
+                        'max_penalty_level' => 7,
+                ],
         ],
-        'upload' => [
-            'ip_burst' => 15,
-            'user_burst' => 10,
-            'window_seconds' => 60,
-            'base_ban_seconds' => 30,
-            'max_ban_seconds' => 1800,
-            'max_penalty_level' => 9,
-        ],
-        'send' => [
-            'ip_burst' => 120,
-            'user_burst' => 80,
-            'window_seconds' => 60,
-            'base_ban_seconds' => 10,
-            'max_ban_seconds' => 600,
-            'max_penalty_level' => 8,
-        ],
-        'ack' => [
-            'ip_burst' => 200,
-            'user_burst' => 160,
-            'window_seconds' => 60,
-            'base_ban_seconds' => 5,
-            'max_ban_seconds' => 300,
-            'max_penalty_level' => 7,
-        ],
-    ],
 ];
 $defaultGroups = [
-    'invite_token_ttl_seconds' => 900,
+        'invite_token_ttl_seconds' => 900,
 ];
 $defaultLogging = [
-    'level' => 'INFO',
-    'app_file' => $basePath . '/storage/logs/app.log',
-    'error_file' => $basePath . '/storage/logs/error.log',
-    'max_size_mb' => 10,
-    'max_files' => 5,
+        'level' => 'INFO',
+        'app_file' => $basePath . '/storage/logs/app.log',
+        'error_file' => $basePath . '/storage/logs/error.log',
+        'max_size_mb' => 10,
+        'max_files' => 5,
 ];
 $defaultFilesystem = [
-    'dir_mode' => 0775,
-    'file_mode' => 0664,
-    'umask' => 0002,
+        'dir_mode' => 0775,
+        'file_mode' => 0664,
+        'umask' => 0002,
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -356,8 +355,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $dsn = sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', $dbHost, $dbName);
                 $pdo = new PDO($dsn, $dbUser, $dbPass, [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 ]);
                 $pdo->exec('SET NAMES utf8mb4');
 
@@ -365,11 +364,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 SchemaMigrator::applyPerformanceIndexes($pdo, $dbPrefix);
 
                 $_SESSION['install_db'] = [
-                    'host' => $dbHost,
-                    'name' => $dbName,
-                    'user' => $dbUser,
-                    'pass' => $dbPass,
-                    'prefix' => $dbPrefix,
+                        'host' => $dbHost,
+                        'name' => $dbName,
+                        'user' => $dbUser,
+                        'pass' => $dbPass,
+                        'prefix' => $dbPrefix,
                 ];
                 header('Location: ' . installUrl('step=3'));
                 exit;
@@ -413,8 +412,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $dsn = sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', $db['host'], $db['name']);
                     $pdo = new PDO($dsn, $db['user'], $db['pass'], [
-                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                     ]);
                     $pdo->exec('SET NAMES utf8mb4');
 
@@ -456,32 +455,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $jwtSecret = bin2hex(random_bytes(32));
             }
             $uploads = [
-                'dir' => $basePath . '/storage/uploads',
-                'max_size' => parseUploadMb('upload_max_size', $defaultUploads['max_size'], $errors, 'حداکثر حجم آواتار'),
-                'media_dir' => $basePath . '/storage/uploads/media',
-                'media_max_size' => parseUploadMb('upload_media_max_size', $defaultUploads['media_max_size'], $errors, 'حداکثر حجم رسانه'),
-                'photo_max_size' => parseUploadMb('upload_photo_max_size', $defaultUploads['photo_max_size'], $errors, 'حداکثر حجم عکس'),
-                'video_max_size' => parseUploadMb('upload_video_max_size', $defaultUploads['video_max_size'], $errors, 'حداکثر حجم ویدیو'),
-                'voice_max_size' => parseUploadMb('upload_voice_max_size', $defaultUploads['voice_max_size'], $errors, 'حداکثر حجم ویس'),
-                'file_max_size' => parseUploadMb('upload_file_max_size', $defaultUploads['file_max_size'], $errors, 'حداکثر حجم فایل'),
-                'user_total_quota_bytes' => $defaultUploads['user_total_quota_bytes'],
-                'user_daily_quota_bytes' => $defaultUploads['user_daily_quota_bytes'],
-                'app_total_quota_bytes' => $defaultUploads['app_total_quota_bytes'],
-                'app_total_files_limit' => $defaultUploads['app_total_files_limit'],
-                'pending_ttl_seconds' => $defaultUploads['pending_ttl_seconds'],
-                'gc_max_items' => $defaultUploads['gc_max_items'],
-                'max_files_per_request' => $defaultUploads['max_files_per_request'],
-                'max_photos_per_request' => $defaultUploads['max_photos_per_request'],
-                'max_videos_per_request' => $defaultUploads['max_videos_per_request'],
-                'thumbnail_max_size' => $defaultUploads['thumbnail_max_size'],
-                'image_max_width' => $defaultUploads['image_max_width'],
-                'image_max_height' => $defaultUploads['image_max_height'],
-                'image_max_pixels' => $defaultUploads['image_max_pixels'],
-                'ffmpeg_path' => '/usr/bin/ffmpeg',
-                'ffprobe_path' => '/usr/bin/ffprobe',
-                'shared_mode' => false,
-                'disable_process_execution' => false,
-                'media_process_timeout_seconds' => 4,
+                    'dir' => $basePath . '/storage/uploads',
+                    'max_size' => parseUploadMb('upload_max_size', $defaultUploads['max_size'], $errors, 'حداکثر حجم آواتار'),
+                    'media_dir' => $basePath . '/storage/uploads/media',
+                    'media_max_size' => parseUploadMb('upload_media_max_size', $defaultUploads['media_max_size'], $errors, 'حداکثر حجم رسانه'),
+                    'photo_max_size' => parseUploadMb('upload_photo_max_size', $defaultUploads['photo_max_size'], $errors, 'حداکثر حجم عکس'),
+                    'video_max_size' => parseUploadMb('upload_video_max_size', $defaultUploads['video_max_size'], $errors, 'حداکثر حجم ویدیو'),
+                    'voice_max_size' => parseUploadMb('upload_voice_max_size', $defaultUploads['voice_max_size'], $errors, 'حداکثر حجم ویس'),
+                    'file_max_size' => parseUploadMb('upload_file_max_size', $defaultUploads['file_max_size'], $errors, 'حداکثر حجم فایل'),
+                    'user_total_quota_bytes' => $defaultUploads['user_total_quota_bytes'],
+                    'user_daily_quota_bytes' => $defaultUploads['user_daily_quota_bytes'],
+                    'app_total_quota_bytes' => $defaultUploads['app_total_quota_bytes'],
+                    'app_total_files_limit' => $defaultUploads['app_total_files_limit'],
+                    'pending_ttl_seconds' => $defaultUploads['pending_ttl_seconds'],
+                    'gc_max_items' => $defaultUploads['gc_max_items'],
+                    'max_files_per_request' => $defaultUploads['max_files_per_request'],
+                    'max_photos_per_request' => $defaultUploads['max_photos_per_request'],
+                    'max_videos_per_request' => $defaultUploads['max_videos_per_request'],
+                    'thumbnail_max_size' => $defaultUploads['thumbnail_max_size'],
+                    'image_max_width' => $defaultUploads['image_max_width'],
+                    'image_max_height' => $defaultUploads['image_max_height'],
+                    'image_max_pixels' => $defaultUploads['image_max_pixels'],
+                    'ffmpeg_path' => '/usr/bin/ffmpeg',
+                    'ffprobe_path' => '/usr/bin/ffprobe',
+                    'shared_mode' => false,
+                    'disable_process_execution' => false,
+                    'media_process_timeout_seconds' => 4,
             ];
 
             if (empty($errors)) {
@@ -489,26 +488,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (empty($errors)) {
                 $config = [
-                    'installed' => true,
-                    'app' => [
-                        'name' => 'SELO',
-                        'name_fa' => 'سلو',
-                        'url' => $appUrl,
-                        'timezone' => 'Asia/Tehran',
-                        'jwt_secret' => $jwtSecret,
-                        'jwt_ttl_seconds' => $jwtTtlSeconds,
-                        'refresh_ttl_seconds' => 60 * 60 * 24 * 30,
-                        'enable_service_worker' => true,
-                    ],
-                    'db' => $db,
-                    'uploads' => $uploads,
-                    'realtime' => $defaultRealtime,
-                    'presence' => $defaultPresence,
-                    'reactions' => $defaultReactions,
-                    'rate_limits' => $defaultRateLimits,
-                    'groups' => $defaultGroups,
-                    'logging' => $defaultLogging,
-                    'filesystem' => $defaultFilesystem,
+                        'installed' => true,
+                        'app' => [
+                                'name' => 'SELO',
+                                'name_fa' => 'سلو',
+                                'url' => $appUrl,
+                                'timezone' => 'Asia/Tehran',
+                                'jwt_secret' => $jwtSecret,
+                                'jwt_ttl_seconds' => $jwtTtlSeconds,
+                                'refresh_ttl_seconds' => 60 * 60 * 24 * 30,
+                                'enable_service_worker' => true,
+                        ],
+                        'db' => $db,
+                        'uploads' => $uploads,
+                        'realtime' => $defaultRealtime,
+                        'presence' => $defaultPresence,
+                        'reactions' => $defaultReactions,
+                        'rate_limits' => $defaultRateLimits,
+                        'groups' => $defaultGroups,
+                        'logging' => $defaultLogging,
+                        'filesystem' => $defaultFilesystem,
                 ];
 
                 $export = "<?php\nreturn " . var_export($config, true) . ";\n";
@@ -548,21 +547,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $requirements = [
-    'PHP >= 8.2' => version_compare(PHP_VERSION, '8.2.0', '>='),
-    'PDO MySQL' => extension_loaded('pdo_mysql'),
-    'MBString' => extension_loaded('mbstring'),
-    'OpenSSL' => extension_loaded('openssl'),
-    'JSON' => extension_loaded('json'),
-    'Fileinfo' => extension_loaded('fileinfo'),
+        'PHP >= 8.2' => version_compare(PHP_VERSION, '8.2.0', '>='),
+        'PDO MySQL' => extension_loaded('pdo_mysql'),
+        'MBString' => extension_loaded('mbstring'),
+        'OpenSSL' => extension_loaded('openssl'),
+        'JSON' => extension_loaded('json'),
+        'Fileinfo' => extension_loaded('fileinfo'),
 ];
 
 $writable = [
-    $basePath . '/config' => is_writable($basePath . '/config') || !file_exists($basePath . '/config'),
-    $basePath . '/storage' => is_writable($basePath . '/storage'),
-    $basePath . '/storage/cache' => is_writable($basePath . '/storage/cache') || !file_exists($basePath . '/storage/cache'),
-    $basePath . '/storage/logs' => is_writable($basePath . '/storage/logs') || !file_exists($basePath . '/storage/logs'),
-    $basePath . '/storage/uploads' => is_writable($basePath . '/storage/uploads'),
-    $basePath . '/storage/uploads/media' => is_writable($basePath . '/storage/uploads') || !file_exists($basePath . '/storage/uploads/media'),
+        $basePath . '/config' => is_writable($basePath . '/config') || !file_exists($basePath . '/config'),
+        $basePath . '/storage' => is_writable($basePath . '/storage'),
+        $basePath . '/storage/cache' => is_writable($basePath . '/storage/cache') || !file_exists($basePath . '/storage/cache'),
+        $basePath . '/storage/logs' => is_writable($basePath . '/storage/logs') || !file_exists($basePath . '/storage/logs'),
+        $basePath . '/storage/uploads' => is_writable($basePath . '/storage/uploads'),
+        $basePath . '/storage/uploads/media' => is_writable($basePath . '/storage/uploads') || !file_exists($basePath . '/storage/uploads/media'),
 ];
 
 $stepView = $step;
@@ -571,29 +570,29 @@ if ($step === 'finish') {
 }
 
 $step4Defaults = [
-    'app_url' => defaultAppUrl(),
-    'jwt_secret' => '',
-    'jwt_ttl_value' => '1',
-    'jwt_ttl_unit' => 'week',
-    'upload_max_size' => bytesToMb($defaultUploads['max_size']),
-    'upload_media_max_size' => bytesToMb($defaultUploads['media_max_size']),
-    'upload_photo_max_size' => bytesToMb($defaultUploads['photo_max_size']),
-    'upload_video_max_size' => bytesToMb($defaultUploads['video_max_size']),
-    'upload_voice_max_size' => bytesToMb($defaultUploads['voice_max_size']),
-    'upload_file_max_size' => bytesToMb($defaultUploads['file_max_size']),
+        'app_url' => defaultAppUrl(),
+        'jwt_secret' => '',
+        'jwt_ttl_value' => '1',
+        'jwt_ttl_unit' => 'week',
+        'upload_max_size' => bytesToMb($defaultUploads['max_size']),
+        'upload_media_max_size' => bytesToMb($defaultUploads['media_max_size']),
+        'upload_photo_max_size' => bytesToMb($defaultUploads['photo_max_size']),
+        'upload_video_max_size' => bytesToMb($defaultUploads['video_max_size']),
+        'upload_voice_max_size' => bytesToMb($defaultUploads['voice_max_size']),
+        'upload_file_max_size' => bytesToMb($defaultUploads['file_max_size']),
 ];
 
 $step4Values = [
-    'app_url' => $_POST['app_url'] ?? $step4Defaults['app_url'],
-    'jwt_secret' => $_POST['jwt_secret'] ?? $step4Defaults['jwt_secret'],
-    'jwt_ttl_value' => $_POST['jwt_ttl_value'] ?? $step4Defaults['jwt_ttl_value'],
-    'jwt_ttl_unit' => $_POST['jwt_ttl_unit'] ?? $step4Defaults['jwt_ttl_unit'],
-    'upload_max_size' => $_POST['upload_max_size'] ?? $step4Defaults['upload_max_size'],
-    'upload_media_max_size' => $_POST['upload_media_max_size'] ?? $step4Defaults['upload_media_max_size'],
-    'upload_photo_max_size' => $_POST['upload_photo_max_size'] ?? $step4Defaults['upload_photo_max_size'],
-    'upload_video_max_size' => $_POST['upload_video_max_size'] ?? $step4Defaults['upload_video_max_size'],
-    'upload_voice_max_size' => $_POST['upload_voice_max_size'] ?? $step4Defaults['upload_voice_max_size'],
-    'upload_file_max_size' => $_POST['upload_file_max_size'] ?? $step4Defaults['upload_file_max_size'],
+        'app_url' => $_POST['app_url'] ?? $step4Defaults['app_url'],
+        'jwt_secret' => $_POST['jwt_secret'] ?? $step4Defaults['jwt_secret'],
+        'jwt_ttl_value' => $_POST['jwt_ttl_value'] ?? $step4Defaults['jwt_ttl_value'],
+        'jwt_ttl_unit' => $_POST['jwt_ttl_unit'] ?? $step4Defaults['jwt_ttl_unit'],
+        'upload_max_size' => $_POST['upload_max_size'] ?? $step4Defaults['upload_max_size'],
+        'upload_media_max_size' => $_POST['upload_media_max_size'] ?? $step4Defaults['upload_media_max_size'],
+        'upload_photo_max_size' => $_POST['upload_photo_max_size'] ?? $step4Defaults['upload_photo_max_size'],
+        'upload_video_max_size' => $_POST['upload_video_max_size'] ?? $step4Defaults['upload_video_max_size'],
+        'upload_voice_max_size' => $_POST['upload_voice_max_size'] ?? $step4Defaults['upload_voice_max_size'],
+        'upload_file_max_size' => $_POST['upload_file_max_size'] ?? $step4Defaults['upload_file_max_size'],
 ];
 
 ?><!doctype html>
@@ -603,180 +602,318 @@ $step4Values = [
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>نصب SELO (سلو)</title>
     <style>
-        body { font-family: Tahoma, sans-serif; background: #f5f6fa; color: #1f2a37; margin: 0; padding: 0; }
-        .container { max-width: 760px; margin: 40px auto; background: #fff; border-radius: 12px; padding: 24px 32px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); }
-        .brand { font-size: 28px; font-weight: bold; }
-        .subtitle { color: #6b7280; }
-        .steps { display: flex; gap: 12px; margin: 16px 0 24px; }
-        .step { padding: 8px 12px; border-radius: 8px; background: #eef2ff; }
-        .error { background: #fee2e2; color: #991b1b; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
-        .list { list-style: none; padding: 0; }
-        .list li { margin: 6px 0; }
-        label { display: block; margin: 8px 0 4px; }
-        input { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; }
-        select { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; }
-        button { margin-top: 16px; background: #2563eb; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; }
-        .secondary { background: #6b7280; }
-        .row { display: flex; gap: 16px; }
-        .row > div { flex: 1; }
-        .input-row { display: flex; gap: 12px; align-items: flex-start; }
-        .input-row .grow { flex: 1; }
-        .input-row .actions { width: 200px; display: flex; flex-direction: column; gap: 10px; }
-        .input-row .actions button { width: 100%; margin-top: 0; }
-        .checkbox-inline { display: flex; gap: 8px; align-items: center; margin: 0; }
-        .hint { color: #6b7280; font-size: 12px; margin: 4px 0 0; }
+        body {
+            font-family: Tahoma, sans-serif;
+            background: #f5f6fa;
+            color: #1f2a37;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 760px;
+            margin: 40px auto;
+            background: #fff;
+            border-radius: 12px;
+            padding: 24px 32px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+        }
+
+        .brand {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .subtitle {
+            color: #6b7280;
+        }
+
+        .steps {
+            display: flex;
+            gap: 12px;
+            margin: 16px 0 24px;
+        }
+
+        .step {
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: #eef2ff;
+        }
+
+        .error {
+            background: #fee2e2;
+            color: #991b1b;
+            padding: 10px 12px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+        }
+
+        .list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .list li {
+            margin: 6px 0;
+        }
+
+        label {
+            display: block;
+            margin: 8px 0 4px;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+        }
+
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        button {
+            margin-top: 16px;
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .secondary {
+            background: #6b7280;
+        }
+
+        .row {
+            display: flex;
+            gap: 16px;
+        }
+
+        .row > div {
+            flex: 1;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+        }
+
+        .input-row .grow {
+            flex: 1;
+        }
+
+        .input-row .actions {
+            width: 200px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .input-row .actions button {
+            width: 100%;
+            margin-top: 0;
+        }
+
+        .checkbox-inline {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin: 0;
+        }
+
+        .hint {
+            color: #6b7280;
+            font-size: 12px;
+            margin: 4px 0 0;
+        }
+
         @media (max-width: 640px) {
-            .input-row { flex-direction: column; }
-            .input-row .actions { width: 100%; }
+            .input-row {
+                flex-direction: column;
+            }
+
+            .input-row .actions {
+                width: 100%;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="brand">نصب SELO (سلو)</div>
-        <div class="subtitle">راهنمای نصب مرحله به مرحله</div>
-        <div class="steps">
-            <div class="step">۱. بررسی</div>
-            <div class="step">۲. پایگاه داده</div>
-            <div class="step">۳. مدیر</div>
-            <div class="step">۴. تنظیمات</div>
-        </div>
-
-        <?php if (!empty($errors)): ?>
-            <div class="error">
-                <?php foreach ($errors as $err): ?>
-                    <?php echo h((string)$err); ?><br>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($stepView === '1'): ?>
-            <h3>بررسی پیش‌نیازها</h3>
-            <ul class="list">
-                <?php foreach ($requirements as $label => $ok): ?>
-                    <li><?php echo $label . ': ' . ($ok ? '✅' : '❌'); ?></li>
-                <?php endforeach; ?>
-            </ul>
-            <h4>بررسی دسترسی نوشتن</h4>
-            <ul class="list">
-                <?php foreach ($writable as $path => $ok): ?>
-                    <li><?php echo $path . ': ' . ($ok ? '✅' : '❌'); ?></li>
-                <?php endforeach; ?>
-            </ul>
-            <a href="<?php echo htmlspecialchars(installUrl('step=2'), ENT_QUOTES, 'UTF-8'); ?>"><button>ادامه</button></a>
-
-        <?php elseif ($stepView === '2'): ?>
-            <h3>اطلاعات پایگاه داده</h3>
-            <form method="post">
-                <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
-                <label>هاست</label>
-                <input type="text" name="db_host" value="localhost" required>
-                <label>نام پایگاه داده</label>
-                <input type="text" name="db_name" required>
-                <label>نام کاربری</label>
-                <input type="text" name="db_user" required>
-                <label>رمز عبور</label>
-                <input type="password" name="db_pass">
-                <label>پیشوند جداول</label>
-                <input type="text" name="db_prefix" value="<?= htmlspecialchars($_POST['db_prefix'] ?? 'selo_', ENT_QUOTES, 'UTF-8') ?>">
-                <button type="submit">ایجاد جداول و ادامه</button>
-            </form>
-
-        <?php elseif ($stepView === '3'): ?>
-            <h3>ایجاد مدیر (اختیاری)</h3>
-            <form method="post">
-                <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
-                <label>
-                    <input type="checkbox" name="create_admin" value="1" checked>
-                    ایجاد کاربر مدیر
-                </label>
-                <label>نام کامل</label>
-                <input type="text" name="full_name">
-                <label>نام کاربری</label>
-                <input type="text" name="username">
-                <label>ایمیل (Gmail)</label>
-                <input type="email" name="email">
-                <label>رمز عبور</label>
-                <input type="password" name="password">
-                <button type="submit">ادامه</button>
-            </form>
-
-        <?php elseif ($stepView === '4'): ?>
-            <h3>تنظیمات برنامه</h3>
-            <form method="post">
-                <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
-                <label>آدرس برنامه (URL)</label>
-                <input type="text" name="app_url" value="<?php echo htmlspecialchars($step4Values['app_url'], ENT_QUOTES, 'UTF-8'); ?>" required>
-                <label>کلید JWT (خالی بگذارید تا خودکار ساخته شود)</label>
-                <div class="input-row">
-                    <div class="grow">
-                        <input type="password" id="jwt_secret" name="jwt_secret" value="<?php echo htmlspecialchars($step4Values['jwt_secret'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                    <div class="actions">
-                        <button type="button" id="generate-jwt" class="secondary">تولید کلید</button>
-                        <label class="checkbox-inline">
-                            <input type="checkbox" id="toggle-jwt">
-                            نمایش کلید
-                        </label>
-                    </div>
-                </div>
-                <label>مدت اعتبار توکن JWT</label>
-                <div class="row">
-                    <div>
-                        <label>مقدار</label>
-                        <input type="number" name="jwt_ttl_value" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['jwt_ttl_value'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                    <div>
-                        <label>واحد</label>
-                        <select name="jwt_ttl_unit">
-                            <option value="minute" <?php echo $step4Values['jwt_ttl_unit'] === 'minute' ? 'selected' : ''; ?>>دقیقه</option>
-                            <option value="hour" <?php echo $step4Values['jwt_ttl_unit'] === 'hour' ? 'selected' : ''; ?>>ساعت</option>
-                            <option value="day" <?php echo $step4Values['jwt_ttl_unit'] === 'day' ? 'selected' : ''; ?>>روز</option>
-                            <option value="week" <?php echo $step4Values['jwt_ttl_unit'] === 'week' ? 'selected' : ''; ?>>هفته</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="hint">مثال: ۵ دقیقه یا ۳ هفته</div>
-                <h4>محدودیت حجم آپلود (مگابایت)</h4>
-                <div class="row">
-                    <div>
-                        <label>آواتار</label>
-                        <input type="number" name="upload_max_size" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['upload_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                    <div>
-                        <label>رسانه عمومی</label>
-                        <input type="number" name="upload_media_max_size" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['upload_media_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                </div>
-                <div class="row">
-                    <div>
-                        <label>عکس</label>
-                        <input type="number" name="upload_photo_max_size" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['upload_photo_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                    <div>
-                        <label>ویدیو</label>
-                        <input type="number" name="upload_video_max_size" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['upload_video_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                </div>
-                <div class="row">
-                    <div>
-                        <label>ویس</label>
-                        <input type="number" name="upload_voice_max_size" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['upload_voice_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                    <div>
-                        <label>فایل</label>
-                        <input type="number" name="upload_file_max_size" min="1" step="0.1" value="<?php echo htmlspecialchars((string)$step4Values['upload_file_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                </div>
-                <button type="submit">ایجاد فایل تنظیمات</button>
-            </form>
-
-        <?php elseif ($stepView === 'finish'): ?>
-            <h3>نصب کامل شد ✅</h3>
-            <p>اکنون می‌توانید وارد شوید.</p>
-            <a href="<?php echo htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8'); ?>"><button>ورود به SELO</button></a>
-        <?php endif; ?>
+<div class="container">
+    <div class="brand">نصب SELO (سلو)</div>
+    <div class="subtitle">راهنمای نصب مرحله به مرحله</div>
+    <div class="steps">
+        <div class="step">۱. بررسی</div>
+        <div class="step">۲. پایگاه داده</div>
+        <div class="step">۳. مدیر</div>
+        <div class="step">۴. تنظیمات</div>
     </div>
+
+    <?php if (!empty($errors)): ?>
+        <div class="error">
+            <?php foreach ($errors as $err): ?>
+                <?php echo h((string)$err); ?><br>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($stepView === '1'): ?>
+        <h3>بررسی پیش‌نیازها</h3>
+        <ul class="list">
+            <?php foreach ($requirements as $label => $ok): ?>
+                <li><?php echo $label . ': ' . ($ok ? '✅' : '❌'); ?></li>
+            <?php endforeach; ?>
+        </ul>
+        <h4>بررسی دسترسی نوشتن</h4>
+        <ul class="list">
+            <?php foreach ($writable as $path => $ok): ?>
+                <li><?php echo $path . ': ' . ($ok ? '✅' : '❌'); ?></li>
+            <?php endforeach; ?>
+        </ul>
+        <a href="<?php echo htmlspecialchars(installUrl('step=2'), ENT_QUOTES, 'UTF-8'); ?>">
+            <button>ادامه</button>
+        </a>
+
+    <?php elseif ($stepView === '2'): ?>
+        <h3>اطلاعات پایگاه داده</h3>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
+            <label>هاست</label>
+            <input type="text" name="db_host" value="localhost" required>
+            <label>نام پایگاه داده</label>
+            <input type="text" name="db_name" required>
+            <label>نام کاربری</label>
+            <input type="text" name="db_user" required>
+            <label>رمز عبور</label>
+            <input type="password" name="db_pass">
+            <label>پیشوند جداول</label>
+            <input type="text" name="db_prefix"
+                   value="<?= htmlspecialchars($_POST['db_prefix'] ?? 'selo_', ENT_QUOTES, 'UTF-8') ?>">
+            <button type="submit">ایجاد جداول و ادامه</button>
+        </form>
+
+    <?php elseif ($stepView === '3'): ?>
+        <h3>ایجاد مدیر (اختیاری)</h3>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
+            <label>
+                <input type="checkbox" name="create_admin" value="1" checked>
+                ایجاد کاربر مدیر
+            </label>
+            <label>نام کامل</label>
+            <input type="text" name="full_name">
+            <label>نام کاربری</label>
+            <input type="text" name="username">
+            <label>ایمیل (Gmail)</label>
+            <input type="email" name="email">
+            <label>رمز عبور</label>
+            <input type="password" name="password">
+            <button type="submit">ادامه</button>
+        </form>
+
+    <?php elseif ($stepView === '4'): ?>
+        <h3>تنظیمات برنامه</h3>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?php echo csrfToken(); ?>">
+            <label>آدرس برنامه (URL)</label>
+            <input type="text" name="app_url"
+                   value="<?php echo htmlspecialchars($step4Values['app_url'], ENT_QUOTES, 'UTF-8'); ?>" required>
+            <label>کلید JWT (خالی بگذارید تا خودکار ساخته شود)</label>
+            <div class="input-row">
+                <div class="grow">
+                    <input type="password" id="jwt_secret" name="jwt_secret"
+                           value="<?php echo htmlspecialchars($step4Values['jwt_secret'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div class="actions">
+                    <button type="button" id="generate-jwt" class="secondary">تولید کلید</button>
+                    <label class="checkbox-inline">
+                        <input type="checkbox" id="toggle-jwt">
+                        نمایش کلید
+                    </label>
+                </div>
+            </div>
+            <label>مدت اعتبار توکن JWT</label>
+            <div class="row">
+                <div>
+                    <label>مقدار</label>
+                    <input type="number" name="jwt_ttl_value" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['jwt_ttl_value'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div>
+                    <label>واحد</label>
+                    <select name="jwt_ttl_unit">
+                        <option value="minute" <?php echo $step4Values['jwt_ttl_unit'] === 'minute' ? 'selected' : ''; ?>>
+                            دقیقه
+                        </option>
+                        <option value="hour" <?php echo $step4Values['jwt_ttl_unit'] === 'hour' ? 'selected' : ''; ?>>
+                            ساعت
+                        </option>
+                        <option value="day" <?php echo $step4Values['jwt_ttl_unit'] === 'day' ? 'selected' : ''; ?>>
+                            روز
+                        </option>
+                        <option value="week" <?php echo $step4Values['jwt_ttl_unit'] === 'week' ? 'selected' : ''; ?>>
+                            هفته
+                        </option>
+                    </select>
+                </div>
+            </div>
+            <div class="hint">مثال: ۵ دقیقه یا ۳ هفته</div>
+            <h4>محدودیت حجم آپلود (مگابایت)</h4>
+            <div class="row">
+                <div>
+                    <label>آواتار</label>
+                    <input type="number" name="upload_max_size" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['upload_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div>
+                    <label>رسانه عمومی</label>
+                    <input type="number" name="upload_media_max_size" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['upload_media_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label>عکس</label>
+                    <input type="number" name="upload_photo_max_size" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['upload_photo_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div>
+                    <label>ویدیو</label>
+                    <input type="number" name="upload_video_max_size" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['upload_video_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label>ویس</label>
+                    <input type="number" name="upload_voice_max_size" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['upload_voice_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div>
+                    <label>فایل</label>
+                    <input type="number" name="upload_file_max_size" min="1" step="0.1"
+                           value="<?php echo htmlspecialchars((string)$step4Values['upload_file_max_size'], ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+            </div>
+            <button type="submit">ایجاد فایل تنظیمات</button>
+        </form>
+
+    <?php elseif ($stepView === 'finish'): ?>
+        <h3>نصب کامل شد ✅</h3>
+        <p>اکنون می‌توانید وارد شوید.</p>
+        <a href="<?php echo htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8'); ?>">
+            <button>ورود به SELO</button>
+        </a>
+    <?php endif; ?>
+</div>
 </body>
 <script>
     (function () {

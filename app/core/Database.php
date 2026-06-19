@@ -48,9 +48,40 @@ class Database
         }
     }
 
-    public static function pdo(): ?PDO
+    private static function assertValidDatabaseConfig(array $db): void
     {
-        return self::$pdo;
+        foreach (['host', 'name', 'user'] as $key) {
+            if (!isset($db[$key]) || trim((string)$db[$key]) === '') {
+                throw new RuntimeException('missing_' . $key);
+            }
+        }
+
+        $prefix = (string)($db['prefix'] ?? '');
+        if (!self::isSafePrefix($prefix)) {
+            throw new RuntimeException('unsafe_table_prefix');
+        }
+    }
+
+    public static function isSafePrefix(string $prefix): bool
+    {
+        return $prefix === '' || (bool)preg_match('/^[A-Za-z][A-Za-z0-9_]{0,31}$/', $prefix);
+    }
+
+    private static function dsn(array $db): string
+    {
+        if (!empty($db['unix_socket'])) {
+            return sprintf(
+                'mysql:unix_socket=%s;dbname=%s;charset=utf8mb4',
+                (string)$db['unix_socket'],
+                (string)$db['name']
+            );
+        }
+
+        $dsn = sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', (string)$db['host'], (string)$db['name']);
+        if (!empty($db['port'])) {
+            $dsn .= ';port=' . (int)$db['port'];
+        }
+        return $dsn;
     }
 
     public static function tableExists(string $tableName): bool
@@ -73,44 +104,13 @@ class Database
         return $exists;
     }
 
-    public static function isSafePrefix(string $prefix): bool
-    {
-        return $prefix === '' || (bool)preg_match('/^[A-Za-z][A-Za-z0-9_]{0,31}$/', $prefix);
-    }
-
     public static function isSafeIdentifier(string $identifier): bool
     {
         return (bool)preg_match('/^[A-Za-z][A-Za-z0-9_]{0,63}$/', $identifier);
     }
 
-    private static function assertValidDatabaseConfig(array $db): void
+    public static function pdo(): ?PDO
     {
-        foreach (['host', 'name', 'user'] as $key) {
-            if (!isset($db[$key]) || trim((string)$db[$key]) === '') {
-                throw new RuntimeException('missing_' . $key);
-            }
-        }
-
-        $prefix = (string)($db['prefix'] ?? '');
-        if (!self::isSafePrefix($prefix)) {
-            throw new RuntimeException('unsafe_table_prefix');
-        }
-    }
-
-    private static function dsn(array $db): string
-    {
-        if (!empty($db['unix_socket'])) {
-            return sprintf(
-                'mysql:unix_socket=%s;dbname=%s;charset=utf8mb4',
-                (string)$db['unix_socket'],
-                (string)$db['name']
-            );
-        }
-
-        $dsn = sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', (string)$db['host'], (string)$db['name']);
-        if (!empty($db['port'])) {
-            $dsn .= ';port=' . (int)$db['port'];
-        }
-        return $dsn;
+        return self::$pdo;
     }
 }

@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Controllers;
 
 use App\Core\Auth;
@@ -33,11 +34,22 @@ class ConversationController
                 LEFT JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = c.last_message_id
                 LEFT JOIN ' . $config['db']['prefix'] . 'media_files mf ON mf.id = m.media_id
                 LEFT JOIN ' . $config['db']['prefix'] . 'user_profile_photos up ON up.id = u.active_photo_id
-                WHERE c.user_one_id = ? OR c.user_two_id = ?
+                WHERE (c.user_one_id = ? OR c.user_two_id = ?)
+                AND (
+                    c.last_message_id IS NULL OR EXISTS (
+                        SELECT 1 FROM ' . $config['db']['prefix'] . 'messages vm
+                        WHERE vm.conversation_id = c.id
+                          AND vm.is_deleted_for_all = 0
+                          AND NOT EXISTS (
+                              SELECT 1 FROM ' . $config['db']['prefix'] . 'message_deletions md
+                              WHERE md.message_id = vm.id AND md.user_id = ?
+                          )
+                    )
+                )
                 ORDER BY c.last_message_at DESC, c.id DESC
                 LIMIT ' . $perTypeLimit;
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$user['id'], $user['id'], $user['id']]);
+        $stmt->execute([$user['id'], $user['id'], $user['id'], $user['id']]);
         $directs = $stmt->fetchAll();
         $otherIds = [];
         foreach ($directs as $conv) {
@@ -60,7 +72,14 @@ class ConversationController
                 $isOnline
             );
             $conv['status_text'] = $status['text'];
-            $conv['chat_type'] = 'direct';
+            $isSaved = (int)$conv['other_id'] === (int)$user['id'];
+            $conv['chat_type'] = $isSaved ? 'saved' : 'direct';
+            if ($isSaved) {
+                $conv['other_name'] = 'پیام‌های ذخیره‌شده';
+                $conv['other_username'] = 'saved';
+                $conv['status_text'] = 'فضای شخصی شما';
+                $conv['unread_count'] = 0;
+            }
             $conv['last_preview'] = self::previewText($conv['last_type'] ?? 'text', $conv['last_body'] ?? '', $conv['last_file_name'] ?? '', (int)($conv['last_attachments_count'] ?? 0));
             $conv['sort_time'] = $conv['last_message_at'] ?? $conv['conv_created_at'];
             unset($conv['conv_created_at']);
@@ -127,43 +146,27 @@ class ConversationController
         Response::json(['ok' => true, 'data' => $all]);
     }
 
-    public static function updateSettings(array $config): void
+    private static function previewText(string $type, string $body, string $filename, int $attachmentsCount = 0): string
     {
-        $user = Auth::requireUser($config);
-        $data = Request::json();
-        $chatType = (string)($data['chat_type'] ?? '');
-        $chatId = (int)($data['chat_id'] ?? 0);
-        if (!in_array($chatType, ['direct', 'group'], true) || $chatId <= 0) {
-            Response::json(['ok' => false, 'error' => 'گفتگو نامعتبر است.'], 422);
+        $type = $type ?: 'text';
+        if ($type === 'media' || $attachmentsCount > 1) {
+            return '📎 ' . ($attachmentsCount > 0 ? $attachmentsCount . ' پیوست' : 'پیوست');
         }
-        $pdo = Database::pdo();
-        self::ensureSettingsTable($config);
-        if ($chatType === 'direct') {
-            $check = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE id = ? AND (user_one_id = ? OR user_two_id = ?) LIMIT 1');
-            $check->execute([$chatId, $user['id'], $user['id']]);
-        } else {
-            $check = $pdo->prepare('SELECT group_id FROM ' . $config['db']['prefix'] . 'group_members WHERE group_id = ? AND user_id = ? AND status = ? LIMIT 1');
-            $check->execute([$chatId, $user['id'], 'active']);
+        if ($type === 'text') {
+            return $body;
         }
-        if (!$check->fetch()) {
-            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
+        switch ($type) {
+            case 'photo':
+                return '📷 عکس';
+            case 'video':
+                return '🎬 ویدیو';
+            case 'voice':
+                return '🎤 پیام صوتی';
+            case 'file':
+                return $filename !== '' ? ('📎 ' . $filename) : '📎 فایل';
+            default:
+                return $body;
         }
-
-        $muted = !empty($data['muted']) ? 1 : 0;
-        $pinnedMessageId = isset($data['pinned_message_id']) && (int)$data['pinned_message_id'] > 0 ? (int)$data['pinned_message_id'] : null;
-        $pinnedPreview = trim((string)($data['pinned_preview'] ?? ''));
-        if ($pinnedPreview !== '') {
-            $pinnedPreview = mb_substr($pinnedPreview, 0, 255, 'UTF-8');
-        } else {
-            $pinnedPreview = null;
-        }
-        $now = date('Y-m-d H:i:s');
-        $sql = 'INSERT INTO ' . $config['db']['prefix'] . 'user_conversation_settings (user_id, chat_type, chat_id, muted, pinned_message_id, pinned_preview, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE muted = VALUES(muted), pinned_message_id = VALUES(pinned_message_id), pinned_preview = VALUES(pinned_preview), updated_at = VALUES(updated_at)';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([(int)$user['id'], $chatType, $chatId, $muted, $pinnedMessageId, $pinnedPreview, $now]);
-        Response::json(['ok' => true, 'data' => ['muted' => (bool)$muted, 'pinned_message_id' => $pinnedMessageId, 'pinned_preview' => $pinnedPreview]]);
     }
 
     private static function hydrateSettings(array $config, array &$items, int $userId): void
@@ -208,6 +211,135 @@ class ConversationController
         $done = true;
     }
 
+    public static function updateSettings(array $config): void
+    {
+        $user = Auth::requireUser($config);
+        $data = Request::json();
+        $chatType = (string)($data['chat_type'] ?? '');
+        $chatId = (int)($data['chat_id'] ?? 0);
+        if ($chatType === 'saved') {
+            $chatType = 'direct';
+        }
+        if (!in_array($chatType, ['direct', 'group'], true) || $chatId <= 0) {
+            Response::json(['ok' => false, 'error' => 'گفتگو نامعتبر است.'], 422);
+        }
+        $pdo = Database::pdo();
+        self::ensureSettingsTable($config);
+        if ($chatType === 'direct') {
+            $check = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE id = ? AND (user_one_id = ? OR user_two_id = ?) LIMIT 1');
+            $check->execute([$chatId, $user['id'], $user['id']]);
+        } else {
+            $check = $pdo->prepare('SELECT group_id FROM ' . $config['db']['prefix'] . 'group_members WHERE group_id = ? AND user_id = ? AND status = ? LIMIT 1');
+            $check->execute([$chatId, $user['id'], 'active']);
+        }
+        if (!$check->fetch()) {
+            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
+        }
+
+        $muted = !empty($data['muted']) ? 1 : 0;
+        $pinnedMessageId = isset($data['pinned_message_id']) && (int)$data['pinned_message_id'] > 0 ? (int)$data['pinned_message_id'] : null;
+        $pinnedPreview = trim((string)($data['pinned_preview'] ?? ''));
+        if ($pinnedPreview !== '') {
+            $pinnedPreview = mb_substr($pinnedPreview, 0, 255, 'UTF-8');
+        } else {
+            $pinnedPreview = null;
+        }
+        $now = date('Y-m-d H:i:s');
+        $sql = 'INSERT INTO ' . $config['db']['prefix'] . 'user_conversation_settings (user_id, chat_type, chat_id, muted, pinned_message_id, pinned_preview, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE muted = VALUES(muted), pinned_message_id = VALUES(pinned_message_id), pinned_preview = VALUES(pinned_preview), updated_at = VALUES(updated_at)';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([(int)$user['id'], $chatType, $chatId, $muted, $pinnedMessageId, $pinnedPreview, $now]);
+        Response::json(['ok' => true, 'data' => ['muted' => (bool)$muted, 'pinned_message_id' => $pinnedMessageId, 'pinned_preview' => $pinnedPreview]]);
+    }
+
+    public static function deleteForMe(array $config): void
+    {
+        $user = Auth::requireUser($config);
+        self::guardWrite($config, 'delete_for_me', (int)$user['id']);
+        $conversationId = self::requestConversationId();
+        $pdo = Database::pdo();
+        self::requireDirectAccess($pdo, $config, $conversationId, (int)$user['id']);
+        $now = date('Y-m-d H:i:s');
+        $sql = 'INSERT IGNORE INTO ' . $config['db']['prefix'] . 'message_deletions (message_id, user_id, deleted_at)
+                SELECT id, ?, ? FROM ' . $config['db']['prefix'] . 'messages WHERE conversation_id = ?';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([(int)$user['id'], $now, $conversationId]);
+        $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'user_conversation_settings WHERE user_id = ? AND chat_type = ? AND chat_id = ?')
+            ->execute([(int)$user['id'], 'direct', $conversationId]);
+        Response::json(['ok' => true]);
+    }
+
+    private static function guardWrite(array $config, string $endpoint, int $userId): void
+    {
+        self::enforceBodyLimit($config, $endpoint);
+        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
+            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        }
+        RateLimiter::hitEndpoint($config, $endpoint, $userId);
+    }
+
+    private static function enforceBodyLimit(array $config, string $endpoint): void
+    {
+        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
+        if ($max <= 0) {
+            return;
+        }
+        if (Request::contentLength() > $max) {
+            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        }
+    }
+
+    private static function requestConversationId(): int
+    {
+        $data = Request::json();
+        $conversationId = (int)($data['conversation_id'] ?? 0);
+        if ($conversationId <= 0) {
+            Response::json(['ok' => false, 'error' => 'گفتگو نامعتبر است.'], 422);
+        }
+        return $conversationId;
+    }
+
+    private static function requireDirectAccess($pdo, array $config, int $conversationId, int $userId): array
+    {
+        $stmt = $pdo->prepare('SELECT id, user_one_id, user_two_id FROM ' . $config['db']['prefix'] . 'conversations WHERE id = ? AND (user_one_id = ? OR user_two_id = ?) LIMIT 1');
+        $stmt->execute([$conversationId, $userId, $userId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
+        }
+        return $row;
+    }
+
+    public static function deleteForEveryone(array $config): void
+    {
+        $user = Auth::requireUser($config);
+        self::guardWrite($config, 'delete_for_everyone', (int)$user['id']);
+        $conversationId = self::requestConversationId();
+        $pdo = Database::pdo();
+        self::requireDirectAccess($pdo, $config, $conversationId, (int)$user['id']);
+        try {
+            $pdo->beginTransaction();
+            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'messages SET is_deleted_for_all = 1, body = NULL, media_id = NULL, attachments_count = 0 WHERE conversation_id = ?')
+                ->execute([$conversationId]);
+            $pdo->prepare('DELETE ma FROM ' . $config['db']['prefix'] . 'message_attachments ma JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = ma.message_id WHERE m.conversation_id = ?')
+                ->execute([$conversationId]);
+            $pdo->prepare('DELETE mr FROM ' . $config['db']['prefix'] . 'message_reactions mr JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = mr.message_id WHERE m.conversation_id = ?')
+                ->execute([$conversationId]);
+            $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'user_conversation_settings WHERE chat_type = ? AND chat_id = ?')
+                ->execute(['direct', $conversationId]);
+            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'conversations SET last_message_id = NULL, last_message_at = NULL WHERE id = ?')
+                ->execute([$conversationId]);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            Response::json(['ok' => false, 'error' => 'حذف گفتگو ناموفق بود.'], 500);
+        }
+        Response::json(['ok' => true]);
+    }
+
     public static function start(array $config): void
     {
         $user = Auth::requireUser($config);
@@ -250,29 +382,6 @@ class ConversationController
         }
     }
 
-    private static function previewText(string $type, string $body, string $filename, int $attachmentsCount = 0): string
-    {
-        $type = $type ?: 'text';
-        if ($type === 'media' || $attachmentsCount > 1) {
-            return '📎 ' . ($attachmentsCount > 0 ? $attachmentsCount . ' پیوست' : 'پیوست');
-        }
-        if ($type === 'text') {
-            return $body;
-        }
-        switch ($type) {
-            case 'photo':
-                return '📷 عکس';
-            case 'video':
-                return '🎬 ویدیو';
-            case 'voice':
-                return '🎤 پیام صوتی';
-            case 'file':
-                return $filename !== '' ? ('📎 ' . $filename) : '📎 فایل';
-            default:
-                return $body;
-        }
-    }
-
     private static function isUniqueViolation(PDOException $e): bool
     {
         $sqlState = (string)$e->getCode();
@@ -280,23 +389,33 @@ class ConversationController
         return $sqlState === '23000' || $driverCode === 1062;
     }
 
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
+    public static function saved(array $config): void
     {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
+        $user = Auth::requireUser($config);
+        self::guardWrite($config, 'conversation_start', (int)$user['id']);
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE user_one_id = ? AND user_two_id = ? LIMIT 1');
+        $stmt->execute([(int)$user['id'], (int)$user['id']]);
+        $row = $stmt->fetch();
+        if ($row) {
+            Response::json(['ok' => true, 'data' => ['conversation_id' => (int)$row['id']]]);
         }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
+        $now = date('Y-m-d H:i:s');
+        try {
+            $insert = $pdo->prepare('INSERT INTO ' . $config['db']['prefix'] . 'conversations (user_one_id, user_two_id, created_at) VALUES (?, ?, ?)');
+            $insert->execute([(int)$user['id'], (int)$user['id'], $now]);
+            Response::json(['ok' => true, 'data' => ['conversation_id' => (int)$pdo->lastInsertId()]]);
+        } catch (PDOException $e) {
+            if (!self::isUniqueViolation($e)) {
+                throw $e;
+            }
+            $recover = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE user_one_id = ? AND user_two_id = ? LIMIT 1');
+            $recover->execute([(int)$user['id'], (int)$user['id']]);
+            $existing = $recover->fetch();
+            if ($existing) {
+                Response::json(['ok' => true, 'data' => ['conversation_id' => (int)$existing['id']]]);
+            }
+            throw $e;
         }
     }
 }

@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class Filesystem
@@ -23,26 +24,6 @@ class Filesystem
         self::$initialized = true;
     }
 
-    public static function ensureDir(string $path): bool
-    {
-        if ($path === '') {
-            return false;
-        }
-        if (!is_dir($path) && !@mkdir($path, self::$config['dir_mode'], true) && !is_dir($path)) {
-            return false;
-        }
-        @chmod($path, self::$config['dir_mode']);
-        return is_dir($path) && is_writable($path);
-    }
-
-    public static function ensureWritableFile(string $path): void
-    {
-        if ($path === '' || !file_exists($path)) {
-            return;
-        }
-        @chmod($path, self::$config['file_mode']);
-    }
-
     private static function normalizeMode($value, int $fallback): int
     {
         if (is_int($value)) {
@@ -61,5 +42,25 @@ class Filesystem
             }
         }
         return $fallback;
+    }
+
+    public static function ensureDir(string $path): bool
+    {
+        if ($path === '') {
+            return false;
+        }
+        if (!is_dir($path) && !@mkdir($path, self::$config['dir_mode'], true) && !is_dir($path)) {
+            return false;
+        }
+        @chmod($path, self::$config['dir_mode']);
+        return is_dir($path) && is_writable($path);
+    }
+
+    public static function ensureWritableFile(string $path): void
+    {
+        if ($path === '' || !file_exists($path)) {
+            return;
+        }
+        @chmod($path, self::$config['file_mode']);
     }
 }

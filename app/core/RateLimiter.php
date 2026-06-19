@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Core;
 
 class RateLimiter
@@ -24,11 +25,106 @@ class RateLimiter
         return self::tooManyAttemptsInTable($config, self::loginTable($config), $ip, $identifier, self::MAX_ATTEMPTS, self::WINDOW_MINUTES);
     }
 
+    private static function ensureLoginTable(array $config): void
+    {
+        if (self::$loginReady) {
+            return;
+        }
+        self::requireTable(self::loginTable($config));
+        self::$loginReady = true;
+    }
+
+    private static function requireTable(string $table): void
+    {
+        if (Database::tableExists($table)) {
+            return;
+        }
+        Response::json(['ok' => false, 'error' => 'ساختار پایگاه‌داده ناقص است. لطفاً migration نصب را اجرا کنید.'], 500);
+    }
+
+    private static function loginTable(array $config): string
+    {
+        return $config['db']['prefix'] . 'login_attempts';
+    }
+
+    private static function cleanupLogin(array $config): void
+    {
+        self::cleanupTable($config, self::loginTable($config), 'login', self::LOGIN_TTL_HOURS);
+    }
+
+    private static function cleanupTable(array $config, string $table, string $scope, int $ttlHours): void
+    {
+        $now = time();
+        $last = self::$lastCleanupAt[$scope] ?? 0;
+        if (($now - $last) < 30) {
+            return;
+        }
+        self::$lastCleanupAt[$scope] = $now;
+
+        $ttlHours = max(1, $ttlHours);
+        $pdo = Database::pdo();
+        $sql = 'DELETE FROM ' . $table . '
+            WHERE (
+                lock_until IS NULL
+                AND last_attempt_at < (NOW() - INTERVAL ? HOUR)
+            ) OR (
+                lock_until IS NOT NULL
+                AND lock_until < (NOW() - INTERVAL ? HOUR)
+            )
+            LIMIT 500';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$ttlHours, $ttlHours]);
+    }
+
+    private static function tooManyAttemptsInTable(array $config, string $table, string $ip, string $identifier, int $maxAttempts, int $windowMinutes): bool
+    {
+        $maxAttempts = max(1, $maxAttempts);
+        $windowMinutes = max(1, $windowMinutes);
+
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare('SELECT attempts, last_attempt_at, lock_until FROM ' . $table . ' WHERE ip = ? AND identifier = ? LIMIT 1');
+        $stmt->execute([$ip, $identifier]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return false;
+        }
+        $now = time();
+        if (!empty($row['lock_until']) && strtotime($row['lock_until']) > $now) {
+            return true;
+        }
+        $last = strtotime((string)$row['last_attempt_at']);
+        if (!$last || $last < ($now - ($windowMinutes * 60))) {
+            return false;
+        }
+        return (int)$row['attempts'] >= $maxAttempts;
+    }
+
     public static function hit(string $ip, string $identifier, array $config): void
     {
         self::ensureLoginTable($config);
         self::cleanupLogin($config);
         self::hitInTable($config, self::loginTable($config), $ip, $identifier, self::MAX_ATTEMPTS, self::WINDOW_MINUTES, self::LOCK_MINUTES);
+    }
+
+    private static function hitInTable(array $config, string $table, string $ip, string $identifier, int $maxAttempts, int $windowMinutes, int $lockMinutes): void
+    {
+        $maxAttempts = max(1, $maxAttempts);
+        $windowMinutes = max(1, $windowMinutes);
+        $lockMinutes = max(1, $lockMinutes);
+
+        $pdo = Database::pdo();
+        $sql = 'INSERT INTO ' . $table . ' (ip, identifier, attempts, last_attempt_at, lock_until)
+            VALUES (?, ?, 1, NOW(), NULL)
+            ON DUPLICATE KEY UPDATE
+                attempts = IF(last_attempt_at < (NOW() - INTERVAL ? MINUTE), 1, attempts + 1),
+                lock_until = IF(
+                    IF(last_attempt_at < (NOW() - INTERVAL ? MINUTE), 1, attempts + 1) >= ?,
+                    DATE_ADD(NOW(), INTERVAL ? MINUTE),
+                    NULL
+                ),
+                last_attempt_at = NOW()';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$ip, $identifier, $windowMinutes, $windowMinutes, $maxAttempts, $lockMinutes]);
     }
 
     public static function clear(string $ip, string $identifier, array $config): void
@@ -60,6 +156,29 @@ class RateLimiter
         return self::tooManyAttemptsInTable($config, self::reactionTable($config), $ip, $identifier, $maxAttempts, $windowMinutes);
     }
 
+    private static function ensureReactionTable(array $config): void
+    {
+        static $ready = false;
+        if ($ready) {
+            return;
+        }
+        self::requireTable(self::reactionTable($config));
+        $ready = true;
+    }
+
+    private static function reactionTable(array $config): string
+    {
+        return $config['db']['prefix'] . 'reaction_rate_limits';
+    }
+
+    private static function cleanupReaction(array $config): void
+    {
+        $reactionCfg = $config['reactions']['rate_limit'] ?? [];
+        $ttl = (int)($reactionCfg['ttl_hours'] ?? self::REACTION_TTL_HOURS);
+        $ttl = max(1, min(168, $ttl));
+        self::cleanupTable($config, self::reactionTable($config), 'reaction', $ttl);
+    }
+
     public static function hitReactionAttempt(string $ip, string $identifier, array $config, int $maxAttempts, int $windowMinutes, int $lockMinutes): void
     {
         self::ensureReactionTable($config);
@@ -83,127 +202,6 @@ class RateLimiter
         return false;
     }
 
-    public static function hitEndpoint(array $config, string $endpoint, ?int $userId = null): void
-    {
-        self::ensureEndpointTable($config);
-        self::cleanupEndpoint($config);
-
-        $policy = self::endpointPolicy($config, $endpoint);
-        $ip = LogContext::getIp() ?: 'unknown';
-        self::hitEndpointKey($config, self::endpointIpIdentifier($endpoint, $ip), $policy, $policy['ip_burst']);
-        if ($userId !== null && $userId > 0) {
-            self::hitEndpointKey($config, self::endpointUserIdentifier($endpoint, $userId), $policy, $policy['user_burst']);
-        }
-    }
-
-    private static function tooManyAttemptsInTable(array $config, string $table, string $ip, string $identifier, int $maxAttempts, int $windowMinutes): bool
-    {
-        $maxAttempts = max(1, $maxAttempts);
-        $windowMinutes = max(1, $windowMinutes);
-
-        $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT attempts, last_attempt_at, lock_until FROM ' . $table . ' WHERE ip = ? AND identifier = ? LIMIT 1');
-        $stmt->execute([$ip, $identifier]);
-        $row = $stmt->fetch();
-        if (!$row) {
-            return false;
-        }
-        $now = time();
-        if (!empty($row['lock_until']) && strtotime($row['lock_until']) > $now) {
-            return true;
-        }
-        $last = strtotime((string)$row['last_attempt_at']);
-        if (!$last || $last < ($now - ($windowMinutes * 60))) {
-            return false;
-        }
-        return (int)$row['attempts'] >= $maxAttempts;
-    }
-
-    private static function hitInTable(array $config, string $table, string $ip, string $identifier, int $maxAttempts, int $windowMinutes, int $lockMinutes): void
-    {
-        $maxAttempts = max(1, $maxAttempts);
-        $windowMinutes = max(1, $windowMinutes);
-        $lockMinutes = max(1, $lockMinutes);
-
-        $pdo = Database::pdo();
-        $sql = 'INSERT INTO ' . $table . ' (ip, identifier, attempts, last_attempt_at, lock_until)
-            VALUES (?, ?, 1, NOW(), NULL)
-            ON DUPLICATE KEY UPDATE
-                attempts = IF(last_attempt_at < (NOW() - INTERVAL ? MINUTE), 1, attempts + 1),
-                lock_until = IF(
-                    IF(last_attempt_at < (NOW() - INTERVAL ? MINUTE), 1, attempts + 1) >= ?,
-                    DATE_ADD(NOW(), INTERVAL ? MINUTE),
-                    NULL
-                ),
-                last_attempt_at = NOW()';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([$ip, $identifier, $windowMinutes, $windowMinutes, $maxAttempts, $lockMinutes]);
-    }
-
-    private static function cleanupLogin(array $config): void
-    {
-        self::cleanupTable($config, self::loginTable($config), 'login', self::LOGIN_TTL_HOURS);
-    }
-
-    private static function cleanupReaction(array $config): void
-    {
-        $reactionCfg = $config['reactions']['rate_limit'] ?? [];
-        $ttl = (int)($reactionCfg['ttl_hours'] ?? self::REACTION_TTL_HOURS);
-        $ttl = max(1, min(168, $ttl));
-        self::cleanupTable($config, self::reactionTable($config), 'reaction', $ttl);
-    }
-
-    private static function cleanupEndpoint(array $config): void
-    {
-        $cfg = $config['rate_limits']['endpoints'] ?? [];
-        $ttl = (int)($cfg['ttl_hours'] ?? self::ENDPOINT_TTL_HOURS);
-        $ttl = max(1, min(168, $ttl));
-        self::cleanupTable($config, self::endpointTable($config), 'endpoint', $ttl);
-    }
-
-    private static function cleanupTable(array $config, string $table, string $scope, int $ttlHours): void
-    {
-        $now = time();
-        $last = self::$lastCleanupAt[$scope] ?? 0;
-        if (($now - $last) < 30) {
-            return;
-        }
-        self::$lastCleanupAt[$scope] = $now;
-
-        $ttlHours = max(1, $ttlHours);
-        $pdo = Database::pdo();
-        $sql = 'DELETE FROM ' . $table . '
-            WHERE (
-                lock_until IS NULL
-                AND last_attempt_at < (NOW() - INTERVAL ? HOUR)
-            ) OR (
-                lock_until IS NOT NULL
-                AND lock_until < (NOW() - INTERVAL ? HOUR)
-            )
-            LIMIT 500';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([$ttlHours, $ttlHours]);
-    }
-
-    private static function ensureReactionTable(array $config): void
-    {
-        static $ready = false;
-        if ($ready) {
-            return;
-        }
-        self::requireTable(self::reactionTable($config));
-        $ready = true;
-    }
-
-    private static function ensureLoginTable(array $config): void
-    {
-        if (self::$loginReady) {
-            return;
-        }
-        self::requireTable(self::loginTable($config));
-        self::$loginReady = true;
-    }
-
     private static function ensureEndpointTable(array $config): void
     {
         if (self::$endpointReady) {
@@ -213,12 +211,17 @@ class RateLimiter
         self::$endpointReady = true;
     }
 
-    private static function requireTable(string $table): void
+    private static function endpointTable(array $config): string
     {
-        if (Database::tableExists($table)) {
-            return;
-        }
-        Response::json(['ok' => false, 'error' => 'ساختار پایگاه‌داده ناقص است. لطفاً migration نصب را اجرا کنید.'], 500);
+        return $config['db']['prefix'] . 'endpoint_rate_limits';
+    }
+
+    private static function cleanupEndpoint(array $config): void
+    {
+        $cfg = $config['rate_limits']['endpoints'] ?? [];
+        $ttl = (int)($cfg['ttl_hours'] ?? self::ENDPOINT_TTL_HOURS);
+        $ttl = max(1, min(168, $ttl));
+        self::cleanupTable($config, self::endpointTable($config), 'endpoint', $ttl);
     }
 
     private static function endpointPolicy(array $config, string $endpoint): array
@@ -255,6 +258,29 @@ class RateLimiter
             return false;
         }
         return (int)$row['attempts'] >= $maxAttempts;
+    }
+
+    private static function endpointIpIdentifier(string $endpoint, string $ip): string
+    {
+        return 'endpoint:ip:' . $endpoint . ':' . $ip;
+    }
+
+    private static function endpointUserIdentifier(string $endpoint, int $userId): string
+    {
+        return 'endpoint:user:' . $endpoint . ':' . $userId;
+    }
+
+    public static function hitEndpoint(array $config, string $endpoint, ?int $userId = null): void
+    {
+        self::ensureEndpointTable($config);
+        self::cleanupEndpoint($config);
+
+        $policy = self::endpointPolicy($config, $endpoint);
+        $ip = LogContext::getIp() ?: 'unknown';
+        self::hitEndpointKey($config, self::endpointIpIdentifier($endpoint, $ip), $policy, $policy['ip_burst']);
+        if ($userId !== null && $userId > 0) {
+            self::hitEndpointKey($config, self::endpointUserIdentifier($endpoint, $userId), $policy, $policy['user_burst']);
+        }
     }
 
     private static function hitEndpointKey(array $config, string $identifier, array $policy, int $maxAttempts): void
@@ -296,30 +322,5 @@ class RateLimiter
             $policy['base_ban_seconds'],
             $policy['max_penalty_level'],
         ]);
-    }
-
-    private static function endpointIpIdentifier(string $endpoint, string $ip): string
-    {
-        return 'endpoint:ip:' . $endpoint . ':' . $ip;
-    }
-
-    private static function endpointUserIdentifier(string $endpoint, int $userId): string
-    {
-        return 'endpoint:user:' . $endpoint . ':' . $userId;
-    }
-
-    private static function loginTable(array $config): string
-    {
-        return $config['db']['prefix'] . 'login_attempts';
-    }
-
-    private static function reactionTable(array $config): string
-    {
-        return $config['db']['prefix'] . 'reaction_rate_limits';
-    }
-
-    private static function endpointTable(array $config): string
-    {
-        return $config['db']['prefix'] . 'endpoint_rate_limits';
     }
 }
