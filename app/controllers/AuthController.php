@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Core\DbUtils;
+use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LastSeenService;
@@ -232,7 +234,7 @@ class AuthController
 
     public static function register(array $config): void
     {
-        self::enforceBodyLimit($config, 'register');
+        RequestGuard::enforceBodyLimit($config, 'register');
         if (RateLimiter::endpointIsLimited($config, 'register', null)) {
             Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
         }
@@ -280,7 +282,7 @@ class AuthController
             $insert = $pdo->prepare('INSERT INTO ' . $config['db']['prefix'] . 'users (full_name, username, email, password_hash, language, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
             $insert->execute([$fullName, $username, $email, $hash, 'fa', $now, $now]);
         } catch (PDOException $e) {
-            if (self::isUniqueViolation($e)) {
+            if (DbUtils::isUniqueViolation($e)) {
                 Logger::warn('register_failed', ['reason' => 'duplicate_user_race', 'username' => $username], 'auth');
                 Response::json(['ok' => false, 'error' => 'نام کاربری یا ایمیل قبلاً ثبت شده است.'], 409);
             }
@@ -296,24 +298,6 @@ class AuthController
 
         Logger::info('register_success', ['user_id' => (int)$userId, 'username' => $username], 'auth');
         Response::json(['ok' => true, 'data' => ['token' => $token, 'csrf_token' => $csrfToken]]);
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
-    }
-
-    private static function isUniqueViolation(PDOException $e): bool
-    {
-        $sqlState = (string)$e->getCode();
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-        return $sqlState === '23000' || $driverCode === 1062;
     }
 
     private static function setAuthCookies(array $config, string $token): string
@@ -342,7 +326,7 @@ class AuthController
 
     public static function login(array $config): void
     {
-        self::enforceBodyLimit($config, 'login');
+        RequestGuard::enforceBodyLimit($config, 'login');
         if (RateLimiter::endpointIsLimited($config, 'login', null)) {
             Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
         }

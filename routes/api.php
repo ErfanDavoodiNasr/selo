@@ -2,6 +2,7 @@
 
 use App\Controllers\AuthController;
 use App\Controllers\ConversationController;
+use App\Controllers\GroupMessageController;
 use App\Controllers\GroupController;
 use App\Controllers\MediaController;
 use App\Controllers\MessageController;
@@ -31,9 +32,9 @@ Route::get('/groups/search', fn() => $api(fn() => GroupController::search($GLOBA
 Route::post('/groups/join-by-link', fn() => $api(fn() => GroupController::joinByLink($GLOBALS['config'])));
 Route::post('/groups/{token}/join', fn(string $token) => $api(fn() => GroupController::join($GLOBALS['config'], $token)))
     ->where('token', '[a-z0-9_]+');
-Route::get('/groups/{groupId}/messages', fn(int $groupId) => $api(fn() => GroupController::listMessages($GLOBALS['config'], $groupId)))
+Route::get('/groups/{groupId}/messages', fn(int $groupId) => $api(fn() => GroupMessageController::listMessages($GLOBALS['config'], $groupId)))
     ->whereNumber('groupId');
-Route::post('/groups/{groupId}/messages', fn(int $groupId) => $api(fn() => GroupController::sendMessage($GLOBALS['config'], $groupId)))
+Route::post('/groups/{groupId}/messages', fn(int $groupId) => $api(fn() => GroupMessageController::sendMessage($GLOBALS['config'], $groupId)))
     ->whereNumber('groupId');
 Route::post('/groups/{groupId}/invite', fn(int $groupId) => $api(fn() => GroupController::invite($GLOBALS['config'], $groupId)))
     ->whereNumber('groupId');

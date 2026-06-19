@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Core\DbUtils;
+use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LastSeenService;
@@ -256,7 +258,7 @@ class ConversationController
     public static function deleteForMe(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'delete_for_me', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'delete_for_me', (int)$user['id']);
         $conversationId = self::requestConversationId();
         $pdo = Database::pdo();
         self::requireDirectAccess($pdo, $config, $conversationId, (int)$user['id']);
@@ -268,26 +270,6 @@ class ConversationController
         $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'user_conversation_settings WHERE user_id = ? AND chat_type = ? AND chat_id = ?')
             ->execute([(int)$user['id'], 'direct', $conversationId]);
         Response::json(['ok' => true]);
-    }
-
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
-    {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
-        }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
     }
 
     private static function requestConversationId(): int
@@ -314,7 +296,7 @@ class ConversationController
     public static function deleteForEveryone(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'delete_for_everyone', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'delete_for_everyone', (int)$user['id']);
         $conversationId = self::requestConversationId();
         $pdo = Database::pdo();
         self::requireDirectAccess($pdo, $config, $conversationId, (int)$user['id']);
@@ -343,7 +325,7 @@ class ConversationController
     public static function start(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'conversation_start', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'conversation_start', (int)$user['id']);
         $data = Request::json();
         $otherId = (int)($data['user_id'] ?? 0);
         if ($otherId <= 0 || $otherId === (int)$user['id']) {
@@ -369,7 +351,7 @@ class ConversationController
             $insert->execute([$userOne, $userTwo, $now]);
             Response::json(['ok' => true, 'data' => ['conversation_id' => (int)$pdo->lastInsertId()]]);
         } catch (PDOException $e) {
-            if (!self::isUniqueViolation($e)) {
+            if (!DbUtils::isUniqueViolation($e)) {
                 throw $e;
             }
             $recover = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE user_one_id = ? AND user_two_id = ? LIMIT 1');
@@ -382,17 +364,10 @@ class ConversationController
         }
     }
 
-    private static function isUniqueViolation(PDOException $e): bool
-    {
-        $sqlState = (string)$e->getCode();
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-        return $sqlState === '23000' || $driverCode === 1062;
-    }
-
     public static function saved(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'conversation_start', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'conversation_start', (int)$user['id']);
         $pdo = Database::pdo();
         $stmt = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE user_one_id = ? AND user_two_id = ? LIMIT 1');
         $stmt->execute([(int)$user['id'], (int)$user['id']]);
@@ -406,7 +381,7 @@ class ConversationController
             $insert->execute([(int)$user['id'], (int)$user['id'], $now]);
             Response::json(['ok' => true, 'data' => ['conversation_id' => (int)$pdo->lastInsertId()]]);
         } catch (PDOException $e) {
-            if (!self::isUniqueViolation($e)) {
+            if (!DbUtils::isUniqueViolation($e)) {
                 throw $e;
             }
             $recover = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'conversations WHERE user_one_id = ? AND user_two_id = ? LIMIT 1');

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\Filesystem;
@@ -22,7 +23,7 @@ class UploadController
     public static function upload(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::enforceBodyLimit($config);
+        RequestGuard::enforceBodyLimit($config, 'upload');
         if (RateLimiter::endpointIsLimited($config, 'upload', (int)$user['id'])) {
             Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
         }
@@ -259,17 +260,6 @@ class UploadController
             'ok' => true,
             'data' => $items[0],
         ]);
-    }
-
-    private static function enforceBodyLimit(array $config): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes']['upload'] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
     }
 
     private static function collectFiles(): array

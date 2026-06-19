@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Core\DbUtils;
+use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LastSeenService;
@@ -121,7 +123,7 @@ class MessageController
     public static function send(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'send', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'send', (int)$user['id']);
 
         LastSeenService::touch($config, (int)$user['id']);
         $data = Request::json();
@@ -130,7 +132,7 @@ class MessageController
         $body = trim($data['body'] ?? '');
         $clientId = trim((string)($data['client_id'] ?? ''));
         $mediaIds = MessageMediaService::normalizeMediaIds($data['media_ids'] ?? [], isset($data['media_id']) ? (int)$data['media_id'] : null);
-        self::enforceArrayLimit($config, 'send_media_ids', $mediaIds);
+        RequestGuard::enforceArrayLimit($config, 'send_media_ids', $mediaIds);
         $replyTo = isset($data['reply_to_message_id']) ? (int)$data['reply_to_message_id'] : null;
         $forwardedFromMessageId = isset($data['forwarded_from_message_id']) ? (int)$data['forwarded_from_message_id'] : null;
         $forwardedFromSenderId = null;
@@ -253,7 +255,7 @@ class MessageController
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            if ($clientId !== '' && self::isUniqueViolation($e)) {
+            if ($clientId !== '' && DbUtils::isUniqueViolation($e)) {
                 $dupStmt = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'messages WHERE sender_id = ? AND client_id = ? AND conversation_id = ? LIMIT 1');
                 $dupStmt->execute([$user['id'], $clientId, $conversationId]);
                 $dup = $dupStmt->fetch();
@@ -272,59 +274,17 @@ class MessageController
         Response::json(['ok' => true, 'data' => ['message_id' => $messageId]]);
     }
 
-    private static function guardWrite(array $config, string $endpoint, int $userId): void
-    {
-        self::enforceBodyLimit($config, $endpoint);
-        if (RateLimiter::endpointIsLimited($config, $endpoint, $userId)) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
-        }
-        RateLimiter::hitEndpoint($config, $endpoint, $userId);
-    }
-
-    private static function enforceBodyLimit(array $config, string $endpoint): void
-    {
-        $max = (int)($config['rate_limits']['max_body_bytes'][$endpoint] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (Request::contentLength() > $max) {
-            Response::json(['ok' => false, 'error' => 'حجم درخواست بیش از حد مجاز است.'], 413);
-        }
-    }
-
-    private static function enforceArrayLimit(array $config, string $key, array $items): void
-    {
-        $max = (int)($config['rate_limits']['max_array_items'][$key] ?? 0);
-        if ($max <= 0) {
-            return;
-        }
-        if (count($items) > $max) {
-            Response::json(['ok' => false, 'error' => 'تعداد آیتم‌های درخواست بیش از حد مجاز است.'], 422);
-        }
-    }
-
-    private static function isUniqueViolation(\PDOException $e): bool
-    {
-        $sqlState = (string)$e->getCode();
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-        return $sqlState === '23000' || $driverCode === 1062;
-    }
-
     public static function ack(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::enforceBodyLimit($config, 'ack');
-        if (RateLimiter::endpointIsLimited($config, 'ack', (int)$user['id'])) {
-            Response::json(['ok' => false, 'error' => 'درخواست‌ها بیش از حد مجاز است. کمی بعد تلاش کنید.'], 429);
-        }
-        RateLimiter::hitEndpoint($config, 'ack', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'ack', (int)$user['id']);
 
         $data = Request::json();
         $messageIds = $data['message_ids'] ?? [];
         if (!is_array($messageIds)) {
             Response::json(['ok' => false, 'error' => 'لیست پیام نامعتبر است.'], 422);
         }
-        self::enforceArrayLimit($config, 'ack_message_ids', $messageIds);
+        RequestGuard::enforceArrayLimit($config, 'ack_message_ids', $messageIds);
         $status = strtolower(trim($data['status'] ?? ''));
         if (!in_array($status, ['delivered', 'seen'], true)) {
             Response::json(['ok' => false, 'error' => 'وضعیت نامعتبر است.'], 422);
@@ -395,7 +355,7 @@ class MessageController
     public static function edit(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'send', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'send', (int)$user['id']);
         LastSeenService::touch($config, (int)$user['id']);
 
         $data = Request::json();
@@ -450,7 +410,7 @@ class MessageController
     public static function markRead(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'mark_read', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'mark_read', (int)$user['id']);
         $data = Request::json();
         $conversationId = (int)($data['conversation_id'] ?? 0);
         $upTo = isset($data['up_to_message_id']) ? (int)$data['up_to_message_id'] : null;
@@ -502,7 +462,7 @@ class MessageController
     public static function deleteForMe(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'delete_for_me', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'delete_for_me', (int)$user['id']);
         $data = Request::json();
         $messageId = (int)($data['message_id'] ?? 0);
         if ($messageId <= 0) {
@@ -532,7 +492,7 @@ class MessageController
     public static function deleteForEveryone(array $config): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'delete_for_everyone', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'delete_for_everyone', (int)$user['id']);
         $data = Request::json();
         $messageId = (int)($data['message_id'] ?? 0);
         if ($messageId <= 0) {
@@ -605,7 +565,7 @@ class MessageController
     public static function react(array $config, int $messageId): void
     {
         $user = Auth::requireUser($config);
-        self::guardWrite($config, 'react', (int)$user['id']);
+        RequestGuard::guardWrite($config, 'react', (int)$user['id']);
         $data = Request::json();
         $emoji = trim((string)($data['emoji'] ?? ''));
         if ($messageId <= 0) {

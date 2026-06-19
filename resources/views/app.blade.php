@@ -15,6 +15,7 @@
             },
             realtime: {
                 mode: @json($realtimeMode),
+                poll_interval_ms: @json($pollIntervalMs),
             },
         };
     </script>

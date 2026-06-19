@@ -784,6 +784,23 @@ textarea:focus {
     font-weight: 800;
 }
 
+.message-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.reaction-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--panel-soft);
+    font-size: 12px;
+}
+
 .media-chip {
     display: inline-flex;
     align-items: center;
