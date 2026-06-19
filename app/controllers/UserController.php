@@ -4,6 +4,8 @@ namespace App\Controllers;
 
 use App\Core\DbUtils;
 use App\Core\RequestGuard;
+use App\Core\SecurityHeaders;
+use App\Core\SqlLike;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LastSeenService;
@@ -203,8 +205,8 @@ class UserController
             Response::json(['ok' => true, 'data' => []]);
         }
         $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT id, full_name, username, active_photo_id FROM ' . $config['db']['prefix'] . 'users WHERE username LIKE ? ORDER BY username ASC LIMIT 20');
-        $stmt->execute([$query . '%']);
+        $stmt = $pdo->prepare('SELECT id, full_name, username, active_photo_id FROM ' . $config['db']['prefix'] . 'users WHERE username LIKE ? ESCAPE \'\\\\\' ORDER BY username ASC LIMIT 20');
+        $stmt->execute([SqlLike::prefixPattern($query)]);
         $users = $stmt->fetchAll();
         Response::json(['ok' => true, 'data' => $users]);
     }

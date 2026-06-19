@@ -232,4 +232,11 @@ class Auth
         }
         return hash_equals($cookieToken, trim($headerToken));
     }
+
+    public static function requireCsrfCookie(): void
+    {
+        if (!self::hasValidCsrfToken()) {
+            Response::json(['ok' => false, 'error' => 'توکن CSRF نامعتبر است.'], 403);
+        }
+    }
 }

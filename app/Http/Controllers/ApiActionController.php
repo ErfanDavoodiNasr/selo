@@ -6,6 +6,7 @@ use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LogContext;
 use App\Core\Logger;
+use App\Core\SecurityHeaders;
 use Illuminate\Http\Response as LaravelResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Throwable;
@@ -20,7 +21,7 @@ class ApiActionController
             return response()->json([
                 'ok' => false,
                 'error' => 'Application is not installed.',
-            ], 503);
+            ], 503, SecurityHeaders::apiHeaders());
         }
 
         Auth::requireConfiguredJwtSecret($config);
@@ -41,9 +42,10 @@ class ApiActionController
             throw $throwable;
         }
 
-        return new LaravelResponse($content, $status, [
-            'Content-Type' => self::contentTypeFromHeaders() ?: 'application/json; charset=UTF-8',
-        ]);
+        return new LaravelResponse($content, $status, array_merge(
+            SecurityHeaders::apiHeaders(),
+            ['Content-Type' => self::contentTypeFromHeaders() ?: 'application/json; charset=UTF-8']
+        ));
     }
 
     private static function contentTypeFromHeaders(): ?string

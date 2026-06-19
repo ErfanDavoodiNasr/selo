@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Core\SecurityHeaders;
 
 Route::fallback(function () {
     global $config;
@@ -26,6 +27,5 @@ Route::fallback(function () {
             'realtimeMode' => $realtimeMode,
             'pollIntervalMs' => $pollIntervalMs,
         ])
-        ->header('X-Content-Type-Options', 'nosniff')
-        ->header('Referrer-Policy', 'same-origin');
+        ->withHeaders(SecurityHeaders::webHeaders());
 });

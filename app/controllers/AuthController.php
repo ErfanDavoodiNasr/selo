@@ -129,6 +129,7 @@ class AuthController
 
     public static function refresh(array $config): void
     {
+        Auth::requireCsrfCookie();
         $rawRefresh = self::readRefreshCookie();
         if ($rawRefresh === null) {
             Response::json(['ok' => false, 'error' => 'نشست منقضی شده است.'], 401);
@@ -180,7 +181,7 @@ class AuthController
 
         self::setAuthCookiesWithCsrf($config, (string)$token, (string)$csrfToken);
         self::setRefreshCookie($config, $newRefresh);
-        Response::json(['ok' => true, 'data' => ['token' => (string)$token, 'csrf_token' => (string)$csrfToken]]);
+        Response::json(['ok' => true]);
     }
 
     private static function refreshTtlSeconds(array $config): int
@@ -203,6 +204,8 @@ class AuthController
         if ($ttlSeconds <= 0) {
             $ttlSeconds = 3600;
         }
+        $refreshTtl = self::refreshTtlSeconds($config);
+        $cookieTtl = max($ttlSeconds, $refreshTtl);
         $secure = self::isSecureRequest();
         setcookie('selo_token', $token, [
             'expires' => time() + $ttlSeconds,
@@ -212,7 +215,7 @@ class AuthController
             'samesite' => 'Lax',
         ]);
         setcookie('selo_csrf', $csrfToken, [
-            'expires' => time() + $ttlSeconds,
+            'expires' => time() + $cookieTtl,
             'path' => '/',
             'secure' => $secure,
             'httponly' => false,
@@ -273,7 +276,7 @@ class AuthController
         $stmt->execute([$username, $email]);
         if ($stmt->fetch()) {
             Logger::warn('register_failed', ['reason' => 'duplicate_user', 'username' => $username], 'auth');
-            Response::json(['ok' => false, 'error' => 'نام کاربری یا ایمیل قبلاً ثبت شده است.'], 409);
+            Response::json(['ok' => false, 'error' => 'امکان ثبت‌نام با این اطلاعات وجود ندارد.'], 422);
         }
 
         $hash = password_hash($password, PASSWORD_BCRYPT);
@@ -284,7 +287,7 @@ class AuthController
         } catch (PDOException $e) {
             if (DbUtils::isUniqueViolation($e)) {
                 Logger::warn('register_failed', ['reason' => 'duplicate_user_race', 'username' => $username], 'auth');
-                Response::json(['ok' => false, 'error' => 'نام کاربری یا ایمیل قبلاً ثبت شده است.'], 409);
+                Response::json(['ok' => false, 'error' => 'امکان ثبت‌نام با این اطلاعات وجود ندارد.'], 422);
             }
             throw $e;
         }
@@ -297,7 +300,7 @@ class AuthController
         LastSeenService::touch($config, (int)$userId);
 
         Logger::info('register_success', ['user_id' => (int)$userId, 'username' => $username], 'auth');
-        Response::json(['ok' => true, 'data' => ['token' => $token, 'csrf_token' => $csrfToken]]);
+        Response::json(['ok' => true]);
     }
 
     private static function setAuthCookies(array $config, string $token): string
@@ -370,7 +373,7 @@ class AuthController
         self::issueRefreshToken($config, (int)$user['id']);
         LastSeenService::touch($config, (int)$user['id']);
         Logger::info('login_success', ['user_id' => (int)$user['id'], 'username' => $user['username']], 'auth');
-        Response::json(['ok' => true, 'data' => ['token' => $token, 'csrf_token' => $csrfToken]]);
+        Response::json(['ok' => true]);
     }
 
 }

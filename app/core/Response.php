@@ -6,6 +6,7 @@ class Response
 {
     public static function json($data, int $status = 200): void
     {
+        SecurityHeaders::applyApi();
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         if (LogContext::isApi() && !headers_sent()) {

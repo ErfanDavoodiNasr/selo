@@ -23,6 +23,8 @@ export default function SettingsDialog({user, photos, onClose, onUserUpdated, on
     const [groupPrivacy, setGroupPrivacy] = useState('private');
     const [groupHandle, setGroupHandle] = useState('');
     const [creatingGroup, setCreatingGroup] = useState(false);
+    const [inviteToken, setInviteToken] = useState('');
+    const [joiningGroup, setJoiningGroup] = useState(false);
 
     // Last seen privacy state
     const [lastSeenPrivacy, setLastSeenPrivacy] = useState(user?.last_seen_privacy || 'everyone');
@@ -108,6 +110,24 @@ export default function SettingsDialog({user, photos, onClose, onUserUpdated, on
         }
     }
 
+    async function handleJoinByInvite(event) {
+        event.preventDefault();
+        const token = inviteToken.trim();
+        if (!token) return;
+        setJoiningGroup(true);
+        try {
+            const res = await apiRequest('/groups/join-by-link', {method: 'POST', body: {token}});
+            setInviteToken('');
+            alert('با موفقیت به گروه پیوستید.');
+            onClose();
+            onUserUpdated(res.data.group_id);
+        } catch (err) {
+            alert('پیوستن به گروه ناموفق بود: ' + err.message);
+        } finally {
+            setJoiningGroup(false);
+        }
+    }
+
     async function handleUploadPhoto(event) {
         const file = event.target.files?.[0];
         if (!file) return;
@@ -170,7 +190,7 @@ export default function SettingsDialog({user, photos, onClose, onUserUpdated, on
                             onClick={() => setTab('privacy')}>امنیت
                     </button>
                     <button type="button" className={tab === 'group' ? 'active' : ''}
-                            onClick={() => setTab('group')}>گروه جدید
+                            onClick={() => setTab('group')}>گروه‌ها
                     </button>
                 </div>
 
@@ -325,28 +345,41 @@ export default function SettingsDialog({user, photos, onClose, onUserUpdated, on
                     )}
 
                     {tab === 'group' && (
-                        <form onSubmit={handleCreateGroup} className="dialog-form">
-                            <label>نام گروه
-                                <input value={groupTitle} onChange={(e) => setGroupTitle(e.target.value)} required/>
-                            </label>
-                            <div className="segmented">
-                                <button type="button" className={groupPrivacy === 'private' ? 'active' : ''}
-                                        onClick={() => setGroupPrivacy('private')}>خصوصی
-                                </button>
-                                <button type="button" className={groupPrivacy === 'public' ? 'active' : ''}
-                                        onClick={() => setGroupPrivacy('public')}>عمومی
-                                </button>
-                            </div>
-                            {groupPrivacy === 'public' && (
-                                <label>شناسه عمومی گروه (Public Handle)
-                                    <input value={groupHandle} onChange={(e) => setGroupHandle(e.target.value)}
-                                           dir="ltr" required/>
+                        <>
+                            <form onSubmit={handleCreateGroup} className="dialog-form">
+                                <h3>ایجاد گروه</h3>
+                                <label>نام گروه
+                                    <input value={groupTitle} onChange={(e) => setGroupTitle(e.target.value)} required/>
                                 </label>
-                            )}
-                            <button className="primary-btn" type="submit" disabled={creatingGroup}>
-                                {creatingGroup ? 'در حال ساخت...' : 'ایجاد گروه جدید'}
-                            </button>
-                        </form>
+                                <div className="segmented">
+                                    <button type="button" className={groupPrivacy === 'private' ? 'active' : ''}
+                                            onClick={() => setGroupPrivacy('private')}>خصوصی
+                                    </button>
+                                    <button type="button" className={groupPrivacy === 'public' ? 'active' : ''}
+                                            onClick={() => setGroupPrivacy('public')}>عمومی
+                                    </button>
+                                </div>
+                                {groupPrivacy === 'public' && (
+                                    <label>شناسه عمومی گروه (Public Handle)
+                                        <input value={groupHandle} onChange={(e) => setGroupHandle(e.target.value)}
+                                               dir="ltr" required/>
+                                    </label>
+                                )}
+                                <button className="primary-btn" type="submit" disabled={creatingGroup}>
+                                    {creatingGroup ? 'در حال ساخت...' : 'ایجاد گروه جدید'}
+                                </button>
+                            </form>
+                            <form onSubmit={handleJoinByInvite} className="dialog-form" style={{marginTop: '20px'}}>
+                                <h3>پیوستن با کد دعوت</h3>
+                                <label>کد دعوت گروه خصوصی
+                                    <input value={inviteToken} onChange={(e) => setInviteToken(e.target.value)} dir="ltr"
+                                           placeholder="کد را اینجا بچسبانید"/>
+                                </label>
+                                <button className="primary-btn" type="submit" disabled={joiningGroup || !inviteToken.trim()}>
+                                    {joiningGroup ? 'در حال پیوستن...' : 'پیوستن به گروه'}
+                                </button>
+                            </form>
+                        </>
                     )}
                 </div>
             </section>

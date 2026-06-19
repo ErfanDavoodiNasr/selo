@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {apiRequest} from '../lib/api.js';
 import Icon from './Icon.jsx';
-import {apiUrl} from '../lib/api.js';
 import {initials} from '../utils/chat.js';
 
 export default function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated}) {
@@ -119,7 +118,7 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                     info.invite_token && (
                                         <div className="profile-item"
                                              style={{flexDirection: 'column', alignItems: 'flex-start', gap: '4px'}}>
-                                            <strong>لینک دعوت گروه خصوصی</strong>
+                                            <strong>کد دعوت گروه خصوصی</strong>
                                             <code style={{
                                                 background: 'var(--panel)',
                                                 padding: '6px',
@@ -129,8 +128,14 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                                 dir: 'ltr',
                                                 textAlign: 'left'
                                             }}>
-                                                {apiUrl(`/groups/join-by-link`, {token: info.invite_token})}
+                                                {info.invite_token}
                                             </code>
+                                            <button type="button" className="tool-btn subtle" onClick={() => {
+                                                navigator.clipboard?.writeText(info.invite_token).catch(() => {});
+                                            }}>
+                                                <Icon name="content_copy"/> کپی کد دعوت
+                                            </button>
+                                            <p className="hint">این کد را در بخش «پیوستن به گروه» در تنظیمات وارد کنید.</p>
                                         </div>
                                     )
                                 )}
