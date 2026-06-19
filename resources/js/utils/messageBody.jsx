@@ -1,6 +1,7 @@
 import React from 'react';
 import emojiRegex from 'emoji-regex';
 import AppleEmoji from '../components/AppleEmoji.jsx';
+import {emojiToUnified} from './emoji.js';
 
 export function parseMessageBody(text) {
     if (!text) return null;
@@ -13,7 +14,7 @@ export function parseMessageBody(text) {
         if (match.index > lastIndex) {
             parts.push(text.substring(lastIndex, match.index));
         }
-        const unified = [...match[0]].map((char) => char.codePointAt(0).toString(16)).join('-');
+        const unified = emojiToUnified(match[0]);
         parts.push(<AppleEmoji key={`emoji-${keyCounter++}`} unified={unified} size={22}/>);
         lastIndex = match.index + match[0].length;
     }

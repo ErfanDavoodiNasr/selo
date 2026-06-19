@@ -18,4 +18,4 @@
 
 - Component: `public/emojis/*.png`
 - Source: Apple-style emoji PNG assets served locally by SELO
-- Usage: message rendering and emoji picker via `emoji-picker-react` with `EmojiStyle.APPLE`
+- Usage: message rendering (`AppleEmoji`) and local emoji picker (`LocalEmojiPicker`) from bundled PNG assets

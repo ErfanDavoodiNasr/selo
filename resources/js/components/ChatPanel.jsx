@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
-import EmojiPicker, {EmojiStyle, Theme} from 'emoji-picker-react';
 import Icon from './Icon.jsx';
 import MessageBubble from './MessageBubble.jsx';
+import LocalEmojiPicker from './LocalEmojiPicker.jsx';
 import {basePath} from '../lib/config.js';
 import {chatSubtitle, chatTitle, initials} from '../utils/chat.js';
 import {messagePreview} from '../utils/messagePreview.js';
@@ -38,7 +38,6 @@ export default function ChatPanel({
     const audioChunksRef = useRef([]);
     const timerRef = useRef(null);
     const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
-    const theme = document.body.dataset.theme === 'dark' ? Theme.DARK : Theme.LIGHT;
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({behavior: 'smooth', block: 'end'});
@@ -307,14 +306,8 @@ export default function ChatPanel({
 
                 {emojiPickerOpen && (
                     <div className="emoji-picker-container">
-                        <EmojiPicker
-                            theme={theme}
-                            emojiStyle={EmojiStyle.APPLE}
-                            getEmojiUrl={(unified) => `${basePath}/emojis/${unified}.png`}
-                            onEmojiClick={(emojiData) => {
-                                onDraft(draft + emojiData.emoji);
-                            }}
-                            searchPlaceHolder="جستجو..."
+                        <LocalEmojiPicker
+                            onSelect={(emoji) => onDraft(draft + emoji)}
                         />
                     </div>
                 )}

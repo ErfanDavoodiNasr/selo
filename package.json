@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "description": "React/Vite build tooling for committed SELO browser assets",
   "scripts": {
+    "prebuild": "node scripts/generate-emoji-manifest.js",
     "build": "vite build && node scripts/sanitize-build-assets.js",
+    "postinstall": "node scripts/generate-emoji-manifest.js",
+    "predev": "node scripts/generate-emoji-manifest.js",
     "dev": "vite --host 127.0.0.1"
   },
   "devDependencies": {
@@ -15,7 +18,6 @@
     "vite": "^8.0.14"
   },
   "dependencies": {
-    "emoji-picker-react": "^4.19.1",
     "emoji-regex": "^10.6.0"
   }
 }
