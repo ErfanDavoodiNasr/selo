@@ -4,7 +4,8 @@ namespace App\Core;
 
 class Response
 {
-    public static function json($data, int $status = 200): void
+    /** @return never */
+    public static function json($data, int $status = 200): never
     {
         SecurityHeaders::applyApi();
         http_response_code($status);

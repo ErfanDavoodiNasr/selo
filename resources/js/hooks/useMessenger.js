@@ -3,7 +3,7 @@ import {apiRequest, apiUrl, csrfToken} from '../lib/api.js';
 import {isDirectLike} from '../utils/chat.js';
 import {messagePreview} from '../utils/messagePreview.js';
 import {collectAckIds} from '../utils/messages.js';
-import {useRealtimePoll} from './useRealtimePoll.js';
+import {useRealtime} from './useRealtime.js';
 import {createToast} from '../lib/notify.js';
 
 export function useMessenger() {
@@ -93,7 +93,7 @@ export function useMessenger() {
             .finally(() => setBooting(false));
     }, [authenticate]);
 
-    useRealtimePoll({
+    useRealtime({
         user,
         activeChat,
         setMessages,

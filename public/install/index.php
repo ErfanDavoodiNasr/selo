@@ -78,8 +78,8 @@ $defaultUploads = [
         'image_max_pixels' => 25000000,
 ];
 $defaultRealtime = [
-        'mode' => 'poll',
-        'sse_enabled' => false,
+        'mode' => 'auto',
+        'sse_enabled' => true,
         'poll_per_user_concurrency' => 1,
         'poll_per_ip_concurrency' => 4,
         'sse_retry_ms' => 2000,

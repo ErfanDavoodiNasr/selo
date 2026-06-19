@@ -1,0 +1,7 @@
+parameters:
+    level: 3
+    paths:
+        - app
+    bootstrapFiles:
+        - phpstan-bootstrap.php
+    treatPhpDocTypesAsCertain: false

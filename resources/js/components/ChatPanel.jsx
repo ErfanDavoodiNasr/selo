@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import Icon from './Icon.jsx';
 import MessageBubble from './MessageBubble.jsx';
 import LocalEmojiPicker from './LocalEmojiPicker.jsx';
+import {UploadBar, UploadRing} from './UploadProgress.jsx';
 import {basePath} from '../lib/config.js';
 import {chatSubtitle, chatTitle, initials} from '../utils/chat.js';
 import {messagePreview} from '../utils/messagePreview.js';
@@ -200,14 +201,11 @@ export default function ChatPanel({
                 ))}
                 {uploadsInProgress ? uploadsInProgress.map((u) => (
                     <article key={u.id} className="message outgoing upload-bubble">
-                        <div className="upload-ring" style={{'--progress': `${u.progress * 3.6}deg`}}><Icon
-                            name="cloud_upload"/></div>
+                        <UploadRing progress={u.progress}/>
                         <div className="upload-copy">
                             <strong>{u.name}</strong>
                             <span>در حال آپلود... {u.progress}%</span>
-                            <div className="upload-track">
-                                <div className="upload-fill" style={{width: `${u.progress}%`}}/>
-                            </div>
+                            <UploadBar progress={u.progress}/>
                         </div>
                         <button type="button" className="icon-btn danger" title="لغو آپلود"
                                 onClick={() => onCancelUpload(u.id)}>

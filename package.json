@@ -1,6 +1,7 @@
 {
   "name": "selo-messenger",
   "private": true,
+  "type": "module",
   "version": "1.0.0",
   "description": "React/Vite build tooling for committed SELO browser assets",
   "scripts": {
@@ -8,11 +9,16 @@
     "build": "vite build && node scripts/sanitize-build-assets.js",
     "postinstall": "node scripts/generate-emoji-manifest.js",
     "predev": "node scripts/generate-emoji-manifest.js",
-    "dev": "vite --host 127.0.0.1"
+    "dev": "vite --host 127.0.0.1",
+    "lint": "eslint resources/js"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.1",
     "@vitejs/plugin-react": "^6.0.2",
     "esbuild": "^0.28.0",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "globals": "^16.5.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "vite": "^8.0.14"

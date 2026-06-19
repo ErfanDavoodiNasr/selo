@@ -20,6 +20,8 @@ use PDOException;
 class AuthController
 {
     private const REFRESH_COOKIE = 'selo_refresh';
+    /** Bcrypt hash used only to normalize login timing when the account does not exist. */
+    private const DUMMY_PASSWORD_HASH = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
     private static $refreshTableEnsured = false;
 
     public static function logout(array $config): void
@@ -363,10 +365,16 @@ class AuthController
         $stmt->execute([$identifier, $identifier]);
         $user = $stmt->fetch();
 
-        if (!$user || !password_verify($password, $user['password_hash'])) {
+        $passwordHash = is_array($user) ? (string)($user['password_hash'] ?? '') : self::DUMMY_PASSWORD_HASH;
+        if ($passwordHash === '') {
+            $passwordHash = self::DUMMY_PASSWORD_HASH;
+        }
+        $passwordValid = password_verify($password, $passwordHash);
+
+        if (!$user || !$passwordValid) {
             RateLimiter::hit($ip, $rateIdentifier, $config);
             Logger::warn('login_failed', ['reason' => 'invalid_credentials', 'identifier_hash' => $rateIdentifier], 'auth');
-            Response::json(['ok' => false, 'error' => 'نام کاربری/ایمیل یا رمز عبور اشتباه است.'], 401);
+            Response::json(['ok' => false, 'error' => 'امکان ورود با این اطلاعات وجود ندارد.'], 422);
         }
 
         RateLimiter::clear($ip, $rateIdentifier, $config);

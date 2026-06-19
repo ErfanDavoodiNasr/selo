@@ -1,20 +1,15 @@
 import {useEffect, useRef} from 'react';
 import {pollRealtime} from '../lib/realtime.js';
 import {config} from '../lib/config.js';
-import {mergeMessages, messageBelongsToChat} from '../utils/messages.js';
+import {useRealtimeEvents} from './useRealtimeEvents.js';
 
 const POLL_MS = Number(config.realtime?.poll_interval_ms) || 3500;
 const CHAT_REFRESH_MS = 15000;
 
-export function useRealtimePoll({
-                                    user,
-                                    activeChat,
-                                    setMessages,
-                                    loadChats,
-                                    onIncomingMessages,
-                                    onError,
-                                }) {
+export function useRealtimePoll(props) {
+    const {user, loadChats, onError} = props;
     const cursorsRef = useRef({lastMessageId: 0, lastReceiptId: 0});
+    const handleEvents = useRealtimeEvents(props);
 
     useEffect(() => {
         if (!user) return undefined;
@@ -25,23 +20,12 @@ export function useRealtimePoll({
             if (document.hidden || cancelled) return;
             try {
                 const data = await pollRealtime(cursorsRef.current);
-                cursorsRef.current = {
-                    lastMessageId: data.last_message_id ?? cursorsRef.current.lastMessageId,
-                    lastReceiptId: data.last_receipt_id ?? cursorsRef.current.lastReceiptId,
-                };
-                if (data.messages?.length) {
-                    onIncomingMessages?.(data.messages);
-                    if (activeChat) {
-                        const relevant = data.messages.filter((message) => messageBelongsToChat(message, activeChat));
-                        if (relevant.length) {
-                            setMessages((current) => mergeMessages(current, relevant));
-                        }
-                    }
-                    try {
-                        await loadChats();
-                    } catch (err) {
-                        onError?.(err.message || 'خطا در بروزرسانی فهرست گفتگوها');
-                    }
+                const cursors = await handleEvents(data);
+                if (cursors) {
+                    cursorsRef.current = {
+                        lastMessageId: cursors.lastMessageId ?? cursorsRef.current.lastMessageId,
+                        lastReceiptId: cursors.lastReceiptId ?? cursorsRef.current.lastReceiptId,
+                    };
                 }
             } catch (err) {
                 onError?.(err.message || 'خطا در دریافت بروزرسانی‌ها');
@@ -64,5 +48,5 @@ export function useRealtimePoll({
             window.clearInterval(pollTimer);
             window.clearInterval(chatTimer);
         };
-    }, [user, activeChat, setMessages, loadChats, onIncomingMessages, onError]);
+    }, [user, loadChats, onError, handleEvents]);
 }

@@ -17,7 +17,13 @@ Route::fallback(function () {
         $realtimeMode = 'auto';
     }
 
+    $sseEnabled = (bool)($config['realtime']['sse_enabled'] ?? false);
+    if (!$sseEnabled && in_array($realtimeMode, ['sse', 'auto'], true)) {
+        $sseEnabled = true;
+    }
+
     $pollIntervalMs = max(1000, min(10000, (int)($config['realtime']['sse_poll_min_ms'] ?? 3500)));
+    $sseRetryMs = max(1000, (int)($config['realtime']['sse_retry_ms'] ?? 2000));
 
     return response()
         ->view('app', [
@@ -30,7 +36,9 @@ Route::fallback(function () {
                 ],
                 'realtime' => [
                     'mode' => $realtimeMode,
+                    'sse_enabled' => $sseEnabled,
                     'poll_interval_ms' => $pollIntervalMs,
+                    'sse_retry_ms' => $sseRetryMs,
                 ],
             ],
         ])

@@ -21,8 +21,7 @@ class StreamController
         if (!$user) {
             Response::json(['ok' => false, 'error' => 'احراز هویت نامعتبر است.'], 401);
         }
-        $sseEnabled = (bool)($config['realtime']['sse_enabled'] ?? false);
-        if (!$sseEnabled) {
+        if (!self::sseIsEnabled($config)) {
             http_response_code(204);
             exit;
         }
@@ -102,6 +101,15 @@ class StreamController
             return null;
         }
         return Auth::userFromToken($config, $cookieToken);
+    }
+
+    private static function sseIsEnabled(array $config): bool
+    {
+        if ((bool)($config['realtime']['sse_enabled'] ?? false)) {
+            return true;
+        }
+        $mode = strtolower(trim((string)($config['realtime']['mode'] ?? 'poll')));
+        return in_array($mode, ['sse', 'auto'], true);
     }
 
     private static function collectEvents(array $config, int $userId, int $lastMessageId, int $lastReceiptId, bool $includeReceipts = true): array
