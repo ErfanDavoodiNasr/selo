@@ -6,7 +6,7 @@ return [
         'name_fa' => 'سلو',
         'url' => 'http://localhost',
         'timezone' => 'Asia/Tehran',
-        'jwt_secret' => 'CHANGE_ME',
+        'jwt_secret' => '',
         'jwt_ttl_seconds' => 604800,
         'refresh_ttl_seconds' => 60 * 60 * 24 * 30,
         'enable_service_worker' => true,

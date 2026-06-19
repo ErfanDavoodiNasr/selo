@@ -4,7 +4,7 @@ namespace App\Core;
 
 class LogSanitizer
 {
-    private const SENSITIVE_KEY_PATTERN = '/(pass(word)?|pwd|secret|token|authorization|cookie|jwt|db|database|sdp|ice|candidate)/i';
+    private const SENSITIVE_KEY_PATTERN = '/(pass(word)?|pwd|secret|token|authorization|cookie|jwt|db|database|sdp|ice|candidate|email|username|identifier|login)/i';
     private const SDP_PATTERN = '/(a=candidate|candidate:|ice-ufrag|ice-pwd|m=audio|v=0|sdp)/i';
     private const JWT_PATTERN = '/[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+/';
 

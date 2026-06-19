@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\LastSeenService;
 use App\Core\Logger;
 use App\Core\MediaLifecycleService;
+use App\Core\MessageAccessService;
 use App\Core\MessageAttachmentService;
 use App\Core\MessageMediaService;
 use App\Core\MessageReactionService;
@@ -836,9 +837,7 @@ class GroupController
             }
         }
         if ($forwardedFromMessageId) {
-            $forwardCheck = $pdo->prepare('SELECT m.id, m.sender_id, u.full_name AS sender_name FROM ' . $config['db']['prefix'] . 'messages m JOIN ' . $config['db']['prefix'] . 'users u ON u.id = m.sender_id WHERE m.id = ? AND m.is_deleted_for_all = 0 LIMIT 1');
-            $forwardCheck->execute([$forwardedFromMessageId]);
-            $forwardRow = $forwardCheck->fetch();
+            $forwardRow = MessageAccessService::requireReadableMessage($pdo, $config, $forwardedFromMessageId, (int)$user['id']);
             if (!$forwardRow) {
                 Response::json(['ok' => false, 'error' => 'پیام فوروارد یافت نشد.'], 422);
             }

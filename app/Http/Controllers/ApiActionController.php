@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Core\Auth;
 use App\Core\Database;
 use App\Core\LogContext;
 use App\Core\Logger;
@@ -21,6 +22,8 @@ class ApiActionController
                 'error' => 'Application is not installed.',
             ], 503);
         }
+
+        Auth::requireConfiguredJwtSecret($config);
 
         LogContext::setIsApi(true);
         Logger::info('request_start', [], 'api');

@@ -3,7 +3,12 @@
 $seloConfigFile = __DIR__ . '/config.php';
 $seloDistFile = __DIR__ . '/config.dist.php';
 $seloConfig = is_file($seloConfigFile) ? require $seloConfigFile : (is_file($seloDistFile) ? require $seloDistFile : []);
-$keyMaterial = (string)($seloConfig['app']['jwt_secret'] ?? 'selo-development-key');
+$jwtSecret = trim((string)($seloConfig['app']['jwt_secret'] ?? ''));
+$weakJwtSecrets = ['', 'CHANGE_ME', 'selo-development-key'];
+$keyMaterial = $jwtSecret;
+if ($keyMaterial === '' || in_array($keyMaterial, $weakJwtSecrets, true)) {
+    $keyMaterial = (string)(getenv('APP_KEY') ?: '');
+}
 
 return [
     'name' => (string)($seloConfig['app']['name'] ?? 'SELO'),

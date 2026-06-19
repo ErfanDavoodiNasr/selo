@@ -354,7 +354,7 @@ class AuthController
         $ip = LogContext::getIp() ?: 'unknown';
 
         if ($identifier === '' || $password === '') {
-            Logger::warn('login_failed', ['reason' => 'missing_credentials', 'identifier' => $identifier], 'auth');
+            Logger::warn('login_failed', ['reason' => 'missing_credentials'], 'auth');
             Response::json(['ok' => false, 'error' => 'اطلاعات ورود ناقص است.'], 422);
         }
         if (mb_strlen($identifier) > 190) {
@@ -365,7 +365,7 @@ class AuthController
         $rateIdentifier = hash('sha256', $identifier);
 
         if (RateLimiter::tooManyAttempts($ip, $rateIdentifier, $config)) {
-            Logger::warn('login_failed', ['reason' => 'rate_limited', 'identifier' => $identifier], 'auth');
+            Logger::warn('login_failed', ['reason' => 'rate_limited', 'identifier_hash' => $rateIdentifier], 'auth');
             Response::json(['ok' => false, 'error' => 'تلاش‌های ناموفق زیاد است. لطفاً بعداً تلاش کنید.'], 429);
         }
 
@@ -376,7 +376,7 @@ class AuthController
 
         if (!$user || !password_verify($password, $user['password_hash'])) {
             RateLimiter::hit($ip, $rateIdentifier, $config);
-            Logger::warn('login_failed', ['reason' => 'invalid_credentials', 'identifier' => $identifier], 'auth');
+            Logger::warn('login_failed', ['reason' => 'invalid_credentials', 'identifier_hash' => $rateIdentifier], 'auth');
             Response::json(['ok' => false, 'error' => 'نام کاربری/ایمیل یا رمز عبور اشتباه است.'], 401);
         }
 

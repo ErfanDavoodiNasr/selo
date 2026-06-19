@@ -453,6 +453,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $jwtSecret = trim($_POST['jwt_secret'] ?? '');
             if ($jwtSecret === '') {
                 $jwtSecret = bin2hex(random_bytes(32));
+            } elseif (strlen($jwtSecret) < 32 || in_array($jwtSecret, ['CHANGE_ME', 'selo-development-key'], true)) {
+                $errors[] = 'کلید JWT باید حداقل ۳۲ کاراکتر و غیرقابل حدس باشد.';
             }
             $uploads = [
                     'dir' => $basePath . '/storage/uploads',

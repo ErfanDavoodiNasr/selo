@@ -4,12 +4,15 @@ namespace App\Core;
 
 class Auth
 {
+    private const WEAK_JWT_SECRETS = ['', 'CHANGE_ME', 'selo-development-key'];
+
     private static $user;
     private static $authSource = null;
     private static $revokedTableEnsured = false;
 
     public static function issueToken(array $user, array $config): string
     {
+        self::requireConfiguredJwtSecret($config);
         $header = ['alg' => 'HS256', 'typ' => 'JWT'];
         $ttlSeconds = (int)($config['app']['jwt_ttl_seconds'] ?? 3600);
         if ($ttlSeconds <= 0) {
@@ -87,6 +90,9 @@ class Auth
         }
         [$header, $payload, $signature] = $parts;
         $secret = (string)($config['app']['jwt_secret'] ?? '');
+        if (!self::isConfiguredJwtSecret($secret)) {
+            return null;
+        }
         $validSignature = Utils::base64UrlEncode(hash_hmac('sha256', $header . '.' . $payload, $secret, true));
         if (!hash_equals($validSignature, $signature)) {
             return null;
@@ -174,6 +180,22 @@ class Auth
         self::$authSource = $user ? $auth['source'] : null;
         self::$user = $user ?: null;
         return self::$user;
+    }
+
+    public static function requireConfiguredJwtSecret(array $config): void
+    {
+        if (!self::isConfiguredJwtSecret((string)($config['app']['jwt_secret'] ?? ''))) {
+            Response::json(['ok' => false, 'error' => 'پیکربندی امنیتی برنامه ناقص است. لطفاً jwt_secret را در config/config.php تنظیم کنید.'], 500);
+        }
+    }
+
+    public static function isConfiguredJwtSecret(string $secret): bool
+    {
+        $secret = trim($secret);
+        if (strlen($secret) < 32) {
+            return false;
+        }
+        return !in_array($secret, self::WEAK_JWT_SECRETS, true);
     }
 
     public static function userFromToken(array $config, string $token): ?array
