@@ -66,7 +66,7 @@ function installLog(string $message): void
     @chmod($installLogFile, 0664);
 }
 
-$upgradeRequested = true;
+$upgradeRequested = isset($_GET['upgrade']) && (string)$_GET['upgrade'] === '1';
 
 if (file_exists($configFile)) {
     $config = require $configFile;
