@@ -5,7 +5,16 @@ import Icon from './Icon.jsx';
 import PhotoCarousel from './PhotoCarousel.jsx';
 import {generateStrongPassword} from '../utils/password.js';
 
-export default function SettingsDialog({user, photos, onClose, onUserUpdated, onLogout, theme, onToggleTheme, onNotify}) {
+export default function SettingsDialog({
+                                           user,
+                                           photos,
+                                           onClose,
+                                           onUserUpdated,
+                                           onLogout,
+                                           theme,
+                                           onToggleTheme,
+                                           onNotify
+                                       }) {
     const [tab, setTab] = useState('profile');
 
     // Profile Info States
@@ -268,7 +277,8 @@ export default function SettingsDialog({user, photos, onClose, onUserUpdated, on
                         <div className="u-stack-md">
                             <form onSubmit={handleSavePrivacy} className="dialog-form">
                                 <label>حریم خصوصی آخرین بازدید
-                                    <select value={lastSeenPrivacy} onChange={(e) => setLastSeenPrivacy(e.target.value)}>
+                                    <select value={lastSeenPrivacy}
+                                            onChange={(e) => setLastSeenPrivacy(e.target.value)}>
                                         <option value="everyone">نمایش برای همه (Everyone)</option>
                                         <option value="nobody">هیچ کس (Nobody)</option>
                                     </select>
@@ -351,10 +361,12 @@ export default function SettingsDialog({user, photos, onClose, onUserUpdated, on
                             <form onSubmit={handleJoinByInvite} className="dialog-form u-mt-20">
                                 <h3>پیوستن با کد دعوت</h3>
                                 <label>کد دعوت گروه خصوصی
-                                    <input value={inviteToken} onChange={(e) => setInviteToken(e.target.value)} dir="ltr"
+                                    <input value={inviteToken} onChange={(e) => setInviteToken(e.target.value)}
+                                           dir="ltr"
                                            placeholder="کد را اینجا بچسبانید"/>
                                 </label>
-                                <button className="primary-btn" type="submit" disabled={joiningGroup || !inviteToken.trim()}>
+                                <button className="primary-btn" type="submit"
+                                        disabled={joiningGroup || !inviteToken.trim()}>
                                     {joiningGroup ? 'در حال پیوستن...' : 'پیوستن به گروه'}
                                 </button>
                             </form>

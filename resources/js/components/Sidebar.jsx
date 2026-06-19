@@ -1,23 +1,22 @@
 import React, {useState} from 'react';
 import Icon from './Icon.jsx';
 import {basePath} from '../lib/config.js';
-import {chatTitle, chatSubtitle, initials, formatTime} from '../utils/chat.js';
-import {messagePreview} from '../utils/messagePreview.js';
+import {chatSubtitle, chatTitle, formatTime, initials} from '../utils/chat.js';
 
 export default function Sidebar({
-                     chats,
-                     activeChat,
-                     user,
-                     searchQuery,
-                     searchResults,
-                     groupSearchResults,
-                     onSearch,
-                     onSelectChat,
-                     onStartChat,
-                     onJoinGroup,
-                     onOpenSettings,
-                     onOpenSaved,
-                 }) {
+                                    chats,
+                                    activeChat,
+                                    user,
+                                    searchQuery,
+                                    searchResults,
+                                    groupSearchResults,
+                                    onSearch,
+                                    onSelectChat,
+                                    onStartChat,
+                                    onJoinGroup,
+                                    onOpenSettings,
+                                    onOpenSaved,
+                                }) {
     const [filter, setFilter] = useState('all');
     const visibleChats = chats.filter((chat) => {
         if (filter === 'direct') return chat.chat_type === 'direct' || chat.chat_type === 'saved';

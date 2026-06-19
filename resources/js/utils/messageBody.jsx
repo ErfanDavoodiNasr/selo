@@ -14,7 +14,7 @@ export function parseMessageBody(text) {
             parts.push(text.substring(lastIndex, match.index));
         }
         const unified = [...match[0]].map((char) => char.codePointAt(0).toString(16)).join('-');
-        parts.push(<AppleEmoji key={`emoji-${keyCounter++}`} unified={unified} size={22} />);
+        parts.push(<AppleEmoji key={`emoji-${keyCounter++}`} unified={unified} size={22}/>);
         lastIndex = match.index + match[0].length;
     }
     if (lastIndex < text.length) {

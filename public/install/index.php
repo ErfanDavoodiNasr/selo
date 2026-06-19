@@ -36,15 +36,23 @@ $appBasePath = $appBasePath === '' ? '/' : $appBasePath;
 $isInstallFile = (bool)preg_match('/\\.php$/i', $installBaseUrl);
 require_once __DIR__ . '/includes/helpers.php';
 
-
-$upgradeRequested = isset($_GET['upgrade']) && (string)$_GET['upgrade'] === '1';
-
 if (file_exists($configFile)) {
     $config = require $configFile;
-    if (!empty($config['installed']) && !$upgradeRequested) {
+    if (!empty($config['installed'])) {
         header('Location: ' . $appBasePath);
         exit;
     }
+}
+
+if ($step === 'finish') {
+    if (empty($_SESSION['install_done'])) {
+        header('Location: ' . installUrl('step=1'));
+        exit;
+    }
+    register_shutdown_function(static function () use ($basePath): void {
+        \App\Core\InstallerCleanup::removeIfPresent($basePath);
+    });
+    unset($_SESSION['install_done']);
 }
 
 
@@ -280,7 +288,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $stmt = $pdo->prepare('SELECT id FROM ' . $db['prefix'] . 'users WHERE username = ? OR email = ? LIMIT 1');
                         $stmt->execute([$username, $email]);
                         if ($stmt->fetch()) {
-                            $errors[] = 'کاربر با این نام کاربری یا ایمیل وجود دارد.';
+                            $errors[] = 'امکان ثبت‌نام با این اطلاعات وجود ندارد.';
                         } else {
                             $hash = password_hash($password, PASSWORD_BCRYPT);
                             $now = date('Y-m-d H:i:s');
@@ -769,7 +777,7 @@ $step4Values = [
 
     <?php elseif ($stepView === 'finish'): ?>
         <h3>نصب کامل شد ✅</h3>
-        <p>اکنون می‌توانید وارد شوید.</p>
+        <p>اکنون می‌توانید وارد شوید. فایل‌های نصب‌کننده از سرور حذف شدند.</p>
         <a href="<?php echo htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8'); ?>">
             <button>ورود به SELO</button>
         </a>

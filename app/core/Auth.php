@@ -32,6 +32,22 @@ class Auth
         return $base64Header . '.' . $base64Payload . '.' . $base64Signature;
     }
 
+    public static function requireConfiguredJwtSecret(array $config): void
+    {
+        if (!self::isConfiguredJwtSecret((string)($config['app']['jwt_secret'] ?? ''))) {
+            Response::json(['ok' => false, 'error' => 'پیکربندی امنیتی برنامه ناقص است. لطفاً jwt_secret را در config/config.php تنظیم کنید.'], 500);
+        }
+    }
+
+    public static function isConfiguredJwtSecret(string $secret): bool
+    {
+        $secret = trim($secret);
+        if (strlen($secret) < 32) {
+            return false;
+        }
+        return !in_array($secret, self::WEAK_JWT_SECRETS, true);
+    }
+
     public static function requestToken(): ?string
     {
         $auth = self::resolveRequestToken();
@@ -180,22 +196,6 @@ class Auth
         self::$authSource = $user ? $auth['source'] : null;
         self::$user = $user ?: null;
         return self::$user;
-    }
-
-    public static function requireConfiguredJwtSecret(array $config): void
-    {
-        if (!self::isConfiguredJwtSecret((string)($config['app']['jwt_secret'] ?? ''))) {
-            Response::json(['ok' => false, 'error' => 'پیکربندی امنیتی برنامه ناقص است. لطفاً jwt_secret را در config/config.php تنظیم کنید.'], 500);
-        }
-    }
-
-    public static function isConfiguredJwtSecret(string $secret): bool
-    {
-        $secret = trim($secret);
-        if (strlen($secret) < 32) {
-            return false;
-        }
-        return !in_array($secret, self::WEAK_JWT_SECRETS, true);
     }
 
     public static function userFromToken(array $config, string $token): ?array

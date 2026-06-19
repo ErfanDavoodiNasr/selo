@@ -7,8 +7,13 @@
     "checkJs": false,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["resources/js/*"]
+      "@/*": [
+        "resources/js/*"
+      ]
     }
   },
-  "include": ["resources/js/**/*.js", "resources/js/**/*.jsx"]
+  "include": [
+    "resources/js/**/*.js",
+    "resources/js/**/*.jsx"
+  ]
 }

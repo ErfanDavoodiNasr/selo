@@ -65,3 +65,7 @@ App\Core\Logger::installErrorHandlers();
 if ($config && !defined('SELO_SKIP_DB_BOOTSTRAP')) {
     App\Core\Database::init($config);
 }
+
+if (is_array($config) && !empty($config['installed']) && !App\Core\InstallerCleanup::isInstallRequest()) {
+    App\Core\InstallerCleanup::removeIfPresent(BASE_PATH);
+}

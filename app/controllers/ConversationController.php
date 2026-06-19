@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\DbUtils;
-use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\DbUtils;
 use App\Core\LastSeenService;
 use App\Core\MessageReceiptService;
 use App\Core\PresenceService;
-use App\Core\RateLimiter;
 use App\Core\Request;
+use App\Core\RequestGuard;
 use App\Core\Response;
 use PDOException;
 

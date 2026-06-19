@@ -39,7 +39,6 @@ return [
         Illuminate\Translation\TranslationServiceProvider::class,
         Illuminate\Validation\ValidationServiceProvider::class,
         Illuminate\View\ViewServiceProvider::class,
-        App\Providers\RouteServiceProvider::class,
     ],
     'aliases' => [
         'Artisan' => Illuminate\Support\Facades\Artisan::class,

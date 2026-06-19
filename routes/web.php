@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Core\SecurityHeaders;
+use Illuminate\Support\Facades\Route;
 
 Route::fallback(function () {
     global $config;
@@ -21,11 +21,18 @@ Route::fallback(function () {
 
     return response()
         ->view('app', [
-            'appUrl' => (string)($config['app']['url'] ?? ''),
             'basePath' => rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/') === '/' ? '' : rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/'),
-            'enableServiceWorker' => (bool)($config['app']['enable_service_worker'] ?? true),
-            'realtimeMode' => $realtimeMode,
-            'pollIntervalMs' => $pollIntervalMs,
+            'seloConfig' => [
+                'baseUrl' => (string)($config['app']['url'] ?? ''),
+                'basePath' => rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/') === '/' ? '' : rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/'),
+                'app' => [
+                    'enable_service_worker' => (bool)($config['app']['enable_service_worker'] ?? true),
+                ],
+                'realtime' => [
+                    'mode' => $realtimeMode,
+                    'poll_interval_ms' => $pollIntervalMs,
+                ],
+            ],
         ])
         ->withHeaders(SecurityHeaders::webHeaders());
 });

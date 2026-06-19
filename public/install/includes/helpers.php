@@ -99,10 +99,10 @@ function parseDurationSeconds(string $valueKey, string $unitKey, int $defaultSec
 
     $unit = strtolower(trim($_POST[$unitKey] ?? ''));
     $unitMap = [
-            'minute' => 60,
-            'hour' => 3600,
-            'day' => 86400,
-            'week' => 604800,
+        'minute' => 60,
+        'hour' => 3600,
+        'day' => 86400,
+        'week' => 604800,
     ];
     if (!isset($unitMap[$unit])) {
         $errors[] = $label . ' واحد نامعتبر است.';

@@ -41,7 +41,14 @@ class ApiActionController
             if (ob_get_level() > 0) {
                 ob_end_clean();
             }
-            throw $throwable;
+            Logger::error('api_exception', [
+                'message' => $throwable->getMessage(),
+                'type' => $throwable::class,
+            ], 'api');
+            return response()->json([
+                'ok' => false,
+                'error' => 'خطای سرور.',
+            ], 500, SecurityHeaders::apiHeaders());
         }
 
         return new LaravelResponse($content, $status, array_merge(

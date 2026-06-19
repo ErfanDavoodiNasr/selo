@@ -6,18 +6,18 @@ import {formatTime} from '../utils/chat.js';
 import {parseMessageBody} from '../utils/messageBody.jsx';
 
 export default function MessageBubble({
-                           message,
-                           currentUserId,
-                           chatType,
-                           onUserClick,
-                           onReply,
-                           onForward,
-                           onPin,
-                           onReact,
-                           onEdit,
-                           onDeleteMe,
-                           onDeleteAll
-                       }) {
+                                          message,
+                                          currentUserId,
+                                          chatType,
+                                          onUserClick,
+                                          onReply,
+                                          onForward,
+                                          onPin,
+                                          onReact,
+                                          onEdit,
+                                          onDeleteMe,
+                                          onDeleteAll
+                                      }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuAbove, setMenuAbove] = useState(false);
     const triggerRef = useRef(null);

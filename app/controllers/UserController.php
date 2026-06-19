@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\DbUtils;
-use App\Core\RequestGuard;
-use App\Core\SecurityHeaders;
-use App\Core\SqlLike;
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\DbUtils;
 use App\Core\LastSeenService;
-use App\Core\RateLimiter;
 use App\Core\Request;
+use App\Core\RequestGuard;
 use App\Core\Response;
+use App\Core\SqlLike;
 use App\Core\Validator;
 use PDOException;
 
@@ -77,13 +75,13 @@ class UserController
             $checkUsername = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'users WHERE username = ? AND id != ? LIMIT 1');
             $checkUsername->execute([$username, $user['id']]);
             if ($checkUsername->fetch()) {
-                Response::json(['ok' => false, 'error' => 'این نام کاربری قبلاً استفاده شده است.'], 409);
+                Response::json(['ok' => false, 'error' => 'امکان ذخیره این اطلاعات وجود ندارد.'], 422);
             }
         }
         $check = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'users WHERE email = ? AND id != ? LIMIT 1');
         $check->execute([$email, $user['id']]);
         if ($check->fetch()) {
-            Response::json(['ok' => false, 'error' => 'این ایمیل قبلاً استفاده شده است.'], 409);
+            Response::json(['ok' => false, 'error' => 'امکان ذخیره این اطلاعات وجود ندارد.'], 422);
         }
 
         $now = date('Y-m-d H:i:s');

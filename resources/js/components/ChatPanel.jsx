@@ -3,33 +3,33 @@ import EmojiPicker, {EmojiStyle, Theme} from 'emoji-picker-react';
 import Icon from './Icon.jsx';
 import MessageBubble from './MessageBubble.jsx';
 import {basePath} from '../lib/config.js';
-import {chatTitle, chatSubtitle, initials, isDirectLike} from '../utils/chat.js';
+import {chatSubtitle, chatTitle, initials} from '../utils/chat.js';
 import {messagePreview} from '../utils/messagePreview.js';
 
 export default function ChatPanel({
-                       chat,
-                       messages,
-                       currentUserId,
-                       draft,
-                       onDraft,
-                       onSend,
-                       loading,
-                       onBack,
-                       onUploadFile,
-                       onSendVoice,
-                       onHeaderClick,
-                       onUserClick,
-                       uploadsInProgress,
-                       onCancelUpload,
-                       replyTarget,
-                       onClearReply,
-                       forwardTarget,
-                       onClearForward,
-                       onMessageAction,
-                       onDeleteChatForMe,
-                       onDeleteChatForEveryone,
-                       onNotify,
-                   }) {
+                                      chat,
+                                      messages,
+                                      currentUserId,
+                                      draft,
+                                      onDraft,
+                                      onSend,
+                                      loading,
+                                      onBack,
+                                      onUploadFile,
+                                      onSendVoice,
+                                      onHeaderClick,
+                                      onUserClick,
+                                      uploadsInProgress,
+                                      onCancelUpload,
+                                      replyTarget,
+                                      onClearReply,
+                                      forwardTarget,
+                                      onClearForward,
+                                      onMessageAction,
+                                      onDeleteChatForMe,
+                                      onDeleteChatForEveryone,
+                                      onNotify,
+                                  }) {
     const bottomRef = useRef(null);
     const fileInputRef = useRef(null);
     const [recording, setRecording] = useState(false);

@@ -113,11 +113,13 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                                 {info.invite_token}
                                             </code>
                                             <button type="button" className="tool-btn subtle" onClick={() => {
-                                                navigator.clipboard?.writeText(info.invite_token).catch(() => {});
+                                                navigator.clipboard?.writeText(info.invite_token).catch(() => {
+                                                });
                                             }}>
                                                 <Icon name="content_copy"/> کپی کد دعوت
                                             </button>
-                                            <p className="hint">این کد را در بخش «پیوستن به گروه» در تنظیمات وارد کنید.</p>
+                                            <p className="hint">این کد را در بخش «پیوستن به گروه» در تنظیمات وارد
+                                                کنید.</p>
                                         </div>
                                     )
                                 )}

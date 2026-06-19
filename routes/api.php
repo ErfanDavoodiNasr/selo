@@ -2,8 +2,8 @@
 
 use App\Controllers\AuthController;
 use App\Controllers\ConversationController;
-use App\Controllers\GroupMessageController;
 use App\Controllers\GroupController;
+use App\Controllers\GroupMessageController;
 use App\Controllers\MediaController;
 use App\Controllers\MessageController;
 use App\Controllers\ProfileController;

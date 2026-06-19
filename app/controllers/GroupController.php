@@ -4,20 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\DbUtils;
-use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
-use App\Core\LastSeenService;
 use App\Core\Logger;
-use App\Core\MediaLifecycleService;
-use App\Core\MessageAccessService;
-use App\Core\MessageAttachmentService;
-use App\Core\MessageMediaService;
-use App\Core\MessageReactionService;
-use App\Core\MessageReceiptService;
-use App\Core\RateLimiter;
 use App\Core\Request;
+use App\Core\RequestGuard;
 use App\Core\Response;
 use App\Core\Validator;
 

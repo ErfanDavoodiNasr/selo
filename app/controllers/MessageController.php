@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\DbUtils;
-use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\DbUtils;
 use App\Core\LastSeenService;
 use App\Core\LogContext;
 use App\Core\Logger;
 use App\Core\MediaLifecycleService;
 use App\Core\MessageAccessService;
-use App\Core\MessageAttachmentService;
 use App\Core\MessageMediaService;
 use App\Core\MessageReactionService;
 use App\Core\MessageReceiptService;
+use App\Core\MessageRepository;
 use App\Core\RateLimiter;
 use App\Core\Request;
+use App\Core\RequestGuard;
 use App\Core\Response;
 use App\Core\Validator;
 
@@ -43,82 +43,8 @@ class MessageController
             Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
         }
 
-        $params = [$conversationId, $user['id']];
-        $beforeSql = '';
-        if ($beforeId > 0) {
-            $beforeSql = ' AND m.id < ?';
-            $params[] = $beforeId;
-        }
-
-        $sql = 'SELECT m.id, m.conversation_id, m.group_id, m.client_id, m.type, m.body, m.media_id, m.attachments_count, m.sender_id, m.recipient_id, m.reply_to_message_id, m.forwarded_from_message_id, m.forwarded_from_sender_id, m.forwarded_from_sender_name, m.created_at,
-                su.full_name AS sender_name,
-                ru.id AS reply_id, ru.type AS reply_type, ru.body AS reply_body, ru.sender_id AS reply_sender_id,
-                ruser.full_name AS reply_sender_name,
-                rmedia.original_name AS reply_media_name,
-                mf.file_name AS media_file_name,
-                mf.original_name AS media_original_name,
-                mf.mime_type AS media_mime_type,
-                mf.size_bytes AS media_size_bytes,
-                mf.duration AS media_duration,
-                mf.width AS media_width,
-                mf.height AS media_height,
-                mf.thumbnail_name AS media_thumbnail_name,
-                mf.type AS media_type
-                FROM ' . $config['db']['prefix'] . 'messages m
-                JOIN ' . $config['db']['prefix'] . 'users su ON su.id = m.sender_id
-                LEFT JOIN ' . $config['db']['prefix'] . 'messages ru ON ru.id = m.reply_to_message_id
-                LEFT JOIN ' . $config['db']['prefix'] . 'users ruser ON ruser.id = ru.sender_id
-                LEFT JOIN ' . $config['db']['prefix'] . 'media_files rmedia ON rmedia.id = ru.media_id
-                LEFT JOIN ' . $config['db']['prefix'] . 'media_files mf ON mf.id = m.media_id
-                WHERE m.conversation_id = ?
-                AND m.is_deleted_for_all = 0
-                AND NOT EXISTS (
-                    SELECT 1 FROM ' . $config['db']['prefix'] . 'message_deletions md
-                    WHERE md.message_id = m.id AND md.user_id = ?
-                )' . $beforeSql . '
-                ORDER BY m.id DESC
-                LIMIT ' . $limit;
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        $messages = array_reverse($stmt->fetchAll());
-        foreach ($messages as &$row) {
-            $row['id'] = (int)$row['id'];
-            $row['conversation_id'] = $row['conversation_id'] !== null ? (int)$row['conversation_id'] : null;
-            $row['group_id'] = $row['group_id'] !== null ? (int)$row['group_id'] : null;
-            $row['sender_id'] = (int)$row['sender_id'];
-            $row['recipient_id'] = (int)$row['recipient_id'];
-            $row['attachments_count'] = (int)$row['attachments_count'];
-            $row['client_id'] = $row['client_id'] !== null && $row['client_id'] !== '' ? $row['client_id'] : null;
-            $row['media_id'] = $row['media_id'] !== null ? (int)$row['media_id'] : null;
-            if ($row['reply_id'] !== null) {
-                $row['reply_id'] = (int)$row['reply_id'];
-            }
-            if ($row['reply_sender_id'] !== null) {
-                $row['reply_sender_id'] = (int)$row['reply_sender_id'];
-            }
-
-            if (!empty($row['media_id'])) {
-                $row['media'] = [
-                    'id' => (int)$row['media_id'],
-                    'type' => $row['media_type'],
-                    'file_name' => $row['media_file_name'],
-                    'original_name' => $row['media_original_name'],
-                    'mime_type' => $row['media_mime_type'],
-                    'size_bytes' => (int)$row['media_size_bytes'],
-                    'duration' => $row['media_duration'] !== null ? (int)$row['media_duration'] : null,
-                    'width' => $row['media_width'] !== null ? (int)$row['media_width'] : null,
-                    'height' => $row['media_height'] !== null ? (int)$row['media_height'] : null,
-                    'thumbnail_name' => $row['media_thumbnail_name'],
-                ];
-            } else {
-                $row['media'] = null;
-            }
-
-            unset($row['media_type'], $row['media_file_name'], $row['media_original_name'], $row['media_mime_type'], $row['media_size_bytes'], $row['media_duration'], $row['media_width'], $row['media_height'], $row['media_thumbnail_name']);
-        }
-        $messages = MessageReactionService::hydrate($config, $messages, (int)$user['id']);
-        $messages = MessageAttachmentService::hydrate($config, $messages);
-        $messages = MessageReceiptService::hydrate($config, $messages, (int)$user['id']);
+        $messages = MessageRepository::listForConversation($pdo, $config, $conversationId, (int)$user['id'], $beforeId, $limit);
+        $messages = MessageRepository::hydrateForList($config, $messages, (int)$user['id']);
         Response::json(['ok' => true, 'data' => $messages]);
     }
 

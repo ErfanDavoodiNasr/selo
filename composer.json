@@ -5,7 +5,7 @@
   "type": "project",
   "require": {
     "php": ">=8.2 <8.3",
-    "laravel/framework": "^8.83"
+    "laravel/framework": "^12.0"
   },
   "autoload": {
     "psr-4": {
@@ -14,14 +14,23 @@
   },
   "config": {
     "audit": {
-      "block-insecure": false
+      "abandoned": "report",
+      "block-insecure": true
     },
-    "optimize-autoloader": true,
+    "optimize-autoloader": false,
     "sort-packages": true,
     "platform": {
       "php": "8.2.29"
     }
   },
   "minimum-stability": "stable",
-  "prefer-stable": true
+  "prefer-stable": true,
+  "scripts": {
+    "post-install-cmd": [
+      "@php scripts/flatten-vendor.php"
+    ],
+    "post-update-cmd": [
+      "@php scripts/flatten-vendor.php"
+    ]
+  }
 }

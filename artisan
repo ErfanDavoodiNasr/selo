@@ -2,7 +2,6 @@
 <?php
 
 use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Foundation\Application;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 

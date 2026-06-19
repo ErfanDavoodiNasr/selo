@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\RequestGuard;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\Filesystem;
@@ -13,7 +12,7 @@ use App\Core\Logger;
 use App\Core\MediaLifecycleService;
 use App\Core\QuotaExceededException;
 use App\Core\RateLimiter;
-use App\Core\Request;
+use App\Core\RequestGuard;
 use App\Core\Response;
 use App\Core\UploadPaths;
 

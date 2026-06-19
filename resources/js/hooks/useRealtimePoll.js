@@ -1,19 +1,19 @@
 import {useEffect, useRef} from 'react';
 import {pollRealtime} from '../lib/realtime.js';
 import {config} from '../lib/config.js';
-import {messageBelongsToChat, mergeMessages} from '../utils/messages.js';
+import {mergeMessages, messageBelongsToChat} from '../utils/messages.js';
 
 const POLL_MS = Number(config.realtime?.poll_interval_ms) || 3500;
 const CHAT_REFRESH_MS = 15000;
 
 export function useRealtimePoll({
-    user,
-    activeChat,
-    setMessages,
-    loadChats,
-    onIncomingMessages,
-    onError,
-}) {
+                                    user,
+                                    activeChat,
+                                    setMessages,
+                                    loadChats,
+                                    onIncomingMessages,
+                                    onError,
+                                }) {
     const cursorsRef = useRef({lastMessageId: 0, lastReceiptId: 0});
 
     useEffect(() => {
