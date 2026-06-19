@@ -1,5 +1,5 @@
 import React from 'react';
 
-export default function Icon({name}) {
-    return <span className="material-symbols-rounded" aria-hidden="true">{name}</span>;
+export default function Icon({name, className}) {
+    return <span className={['material-symbols-rounded', className].filter(Boolean).join(' ')} aria-hidden="true">{name}</span>;
 }

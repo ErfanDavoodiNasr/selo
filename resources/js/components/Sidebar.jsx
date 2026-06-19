@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import Icon from './Icon.jsx';
 import {basePath} from '../lib/config.js';
-import {chatTitle, chatSubtitle, initials} from '../utils/chat.js';
+import {chatTitle, chatSubtitle, initials, formatTime} from '../utils/chat.js';
 import {messagePreview} from '../utils/messagePreview.js';
 
 export default function Sidebar({
@@ -34,9 +34,9 @@ export default function Sidebar({
                 <button className="icon-btn" type="button" title="تنظیمات" onClick={onOpenSettings}>
                     <Icon name="settings"/>
                 </button>
-                <div className="account-chip" style={{cursor: 'pointer'}} onClick={onOpenSettings}>
+                <div className="account-chip account-chip--clickable" onClick={onOpenSettings}>
                     {activePhotoUrl ? (
-                        <img src={activePhotoUrl} className="avatar" style={{objectFit: 'cover'}} alt="پروفایل"/>
+                        <img src={activePhotoUrl} className="avatar u-object-cover" alt="پروفایل"/>
                     ) : (
                         <div className="avatar">{initials(user?.full_name)}</div>
                     )}
@@ -69,10 +69,10 @@ export default function Sidebar({
 
             {groupSearchResults.length > 0 && (
                 <div className="search-results">
-                    <div className="hint" style={{padding: '4px 12px'}}>گروه‌های عمومی</div>
+                    <div className="hint search-hint">گروه‌های عمومی</div>
                     {groupSearchResults.map((group) => (
                         <button key={`group-${group.id}`} type="button" onClick={() => onJoinGroup(group)}>
-                            <span className="avatar small" style={{background: 'var(--blue)'}}><Icon name="groups"/></span>
+                            <span className="avatar small u-icon-blue"><Icon name="groups"/></span>
                             <span>{group.title}</span>
                             <small dir="ltr">@{group.public_handle}</small>
                         </button>
@@ -89,7 +89,7 @@ export default function Sidebar({
                         return (
                             <button key={result.id} type="button" onClick={() => onStartChat(result)}>
                                 {avatarUrl ? (
-                                    <img src={avatarUrl} className="avatar small" style={{objectFit: 'cover'}}
+                                    <img src={avatarUrl} className="avatar small u-object-cover"
                                          alt="پروفایل"/>
                                 ) : (
                                     <span className="avatar small">{initials(result.full_name)}</span>
@@ -107,7 +107,7 @@ export default function Sidebar({
             <div className="chat-list" role="listbox" aria-label="گفتگوها">
                 {visibleChats.filter(c => c.chat_type === 'saved').length === 0 && (filter === 'all' || filter === 'direct') && (
                     <button type="button" className="chat-item" onClick={onOpenSaved}>
-                        <span className="avatar" style={{background: 'var(--blue)'}}><Icon name="bookmark"/></span>
+                        <span className="avatar u-icon-blue"><Icon name="bookmark"/></span>
                         <span className="chat-copy">
                             <span className="chat-row"><strong>پیام‌های ذخیره‌شده</strong></span>
                             <span className="chat-row muted"><span>یادداشت‌ها و فایل‌های شخصی</span></span>
@@ -127,7 +127,7 @@ export default function Sidebar({
                             onClick={() => onSelectChat(chat)}
                         >
                             {avatarUrl ? (
-                                <img src={avatarUrl} className="avatar" style={{objectFit: 'cover'}}
+                                <img src={avatarUrl} className="avatar u-object-cover"
                                      alt={chatTitle(chat)}/>
                             ) : (
                                 <span className="avatar">{initials(chatTitle(chat))}</span>

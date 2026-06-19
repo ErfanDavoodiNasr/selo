@@ -192,6 +192,7 @@ $defaultLogging = [
 $defaultFilesystem = [
         'dir_mode' => 0775,
         'file_mode' => 0664,
+        'config_file_mode' => 0640,
         'umask' => 0002,
 ];
 
@@ -395,7 +396,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         installLog('config_write_failed step=4 reason=rename_failed path=' . $configFile);
                         $errors[] = 'ذخیره نهایی تنظیمات ناموفق بود. سطح دسترسی فایل/مسیر config را بررسی کنید.';
                     } else {
-                        @chmod($configFile, 0664);
+                        @chmod($configFile, 0640);
                         $_SESSION['install_done'] = true;
                         header('Location: ' . installUrl('step=finish'));
                         exit;

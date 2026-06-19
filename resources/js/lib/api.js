@@ -1,5 +1,7 @@
 import {basePath} from './config.js';
 
+/** @typedef {import('./apiTypes.js').ApiResponse} ApiResponse */
+
 export function csrfToken() {
     return document.cookie
         .split(';')
@@ -20,6 +22,12 @@ export function apiUrl(path, params = {}) {
     return url.toString();
 }
 
+/**
+ * @param {string} path
+ * @param {{method?: string, body?: *, params?: Record<string, *>, headers?: Record<string, string>}} [options]
+ * @param {boolean} [retry]
+ * @returns {Promise<ApiResponse>}
+ */
 export async function apiRequest(path, options = {}, retry = true) {
     const headers = {
         Accept: 'application/json',

@@ -3,12 +3,11 @@ import {apiRequest} from '../lib/api.js';
 import Icon from './Icon.jsx';
 import {initials} from '../utils/chat.js';
 
-export default function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated}) {
+export default function GroupProfileDialog({groupId, currentUser, onClose, onGroupUpdated, onNotify}) {
     const [info, setInfo] = useState(null);
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
 
-    // Edit states
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [allowInvites, setAllowInvites] = useState(true);
@@ -32,10 +31,10 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                 setAllowFiles(res.data.group.allow_files === 1);
             })
             .catch((err) => {
-                alert('خطا در بارگذاری اطلاعات گروه: ' + err.message);
+                onNotify?.('خطا در بارگذاری اطلاعات گروه: ' + err.message);
             })
             .finally(() => setLoading(false));
-    }, [groupId]);
+    }, [groupId, onNotify]);
 
     useEffect(() => {
         loadGroup();
@@ -59,11 +58,11 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                     allow_files: allowFiles
                 }
             });
-            alert('تنظیمات گروه با موفقیت بروزرسانی شد.');
+            onNotify?.('تنظیمات گروه با موفقیت بروزرسانی شد.', 'success');
             onGroupUpdated();
             loadGroup();
         } catch (err) {
-            alert('بروزرسانی گروه ناموفق بود: ' + err.message);
+            onNotify?.('بروزرسانی گروه ناموفق بود: ' + err.message);
         } finally {
             setUpdating(false);
         }
@@ -79,18 +78,10 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                     <button className="icon-btn" type="button" onClick={onClose}><Icon name="close"/></button>
                 </header>
                 {loading ? (
-                    <div style={{textAlign: 'center', padding: '24px'}}>در حال دریافت...</div>
+                    <div className="u-text-center">در حال دریافت...</div>
                 ) : info ? (
-                    <div className="profile-card" style={{maxHeight: '80vh', overflowY: 'auto'}}>
-                        <div className="avatar-carousel" style={{
-                            background: 'linear-gradient(135deg, #52a8f7, #2478c8)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            color: '#fff',
-                            fontSize: '4rem',
-                            height: '120px',
-                            borderRadius: '8px'
-                        }}>
+                    <div className="profile-card profile-card--scroll">
+                        <div className="avatar-carousel avatar-carousel--group">
                             {initials(info.group.title)}
                         </div>
 
@@ -104,7 +95,7 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                           placeholder="درباره گروه..." disabled={!isOwner}/>
                             </label>
 
-                            <div className="profile-meta-grid" style={{padding: '12px', gap: '6px'}}>
+                            <div className="profile-meta-grid profile-meta-grid--compact">
                                 <div className="profile-item">
                                     <strong>نوع گروه</strong>
                                     <span>{info.group.privacy_type === 'public' ? 'عمومی' : 'خصوصی'}</span>
@@ -116,18 +107,9 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                     </div>
                                 ) : (
                                     info.invite_token && (
-                                        <div className="profile-item"
-                                             style={{flexDirection: 'column', alignItems: 'flex-start', gap: '4px'}}>
+                                        <div className="profile-item invite-block">
                                             <strong>کد دعوت گروه خصوصی</strong>
-                                            <code style={{
-                                                background: 'var(--panel)',
-                                                padding: '6px',
-                                                borderRadius: '4px',
-                                                width: '100%',
-                                                wordBreak: 'break-all',
-                                                dir: 'ltr',
-                                                textAlign: 'left'
-                                            }}>
+                                            <code className="profile-code">
                                                 {info.invite_token}
                                             </code>
                                             <button type="button" className="tool-btn subtle" onClick={() => {
@@ -142,7 +124,7 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                             </div>
 
                             {isOwner && (
-                                <div style={{display: 'grid', gap: '10px'}}>
+                                <div className="u-stack-sm">
                                     <h3>دسترسی و محدودیت‌های اعضا</h3>
                                     <div className="perms-grid">
                                         <label className="perm-toggle">
@@ -166,7 +148,7 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                                    onChange={(e) => setAllowFiles(e.target.checked)}/>
                                         </label>
                                         {info.group.privacy_type === 'public' && (
-                                            <label className="perm-toggle" style={{gridColumn: 'span 2'}}>
+                                            <label className="perm-toggle perm-toggle--wide">
                                                 <span>دعوت دیگران توسط اعضا</span>
                                                 <input type="checkbox" checked={allowInvites}
                                                        onChange={(e) => setAllowInvites(e.target.checked)}/>
@@ -189,9 +171,9 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                         <div className="member-info">
                                             <span className={m.is_online ? 'member-online-dot' : 'member-offline-dot'}/>
                                             <strong>{m.full_name}</strong>
-                                            <small style={{color: 'var(--muted)'}}>@{m.username}</small>
+                                            <small className="member-username">@{m.username}</small>
                                         </div>
-                                        <span style={{fontSize: '12px', color: 'var(--muted)', fontWeight: 'bold'}}>
+                                        <span className="member-role">
                                             {m.role === 'owner' ? 'مالک' : 'عضو'}
                                         </span>
                                     </div>

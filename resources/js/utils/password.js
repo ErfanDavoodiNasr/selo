@@ -13,5 +13,9 @@ export function generateStrongPassword() {
         symbols[bytes[3] % symbols.length],
         ...Array.from(bytes.slice(4), (value) => all[value % all.length]),
     ];
-    return chars.sort(() => crypto.getRandomValues(new Uint32Array(1))[0] - 2147483648).join('');
+    for (let i = chars.length - 1; i > 0; i--) {
+        const j = bytes[i % bytes.length] % (i + 1);
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
 }

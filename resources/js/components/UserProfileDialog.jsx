@@ -3,7 +3,7 @@ import {apiRequest} from '../lib/api.js';
 import Icon from './Icon.jsx';
 import PhotoCarousel from './PhotoCarousel.jsx';
 
-export default function UserProfileDialog({userId, onClose}) {
+export default function UserProfileDialog({userId, onClose, onNotify}) {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -15,10 +15,10 @@ export default function UserProfileDialog({userId, onClose}) {
                 setProfile(res.data);
             })
             .catch((err) => {
-                alert('خطا در بارگذاری پروفایل کاربر: ' + err.message);
+                onNotify?.('خطا در بارگذاری پروفایل کاربر: ' + err.message);
             })
             .finally(() => setLoading(false));
-    }, [userId]);
+    }, [userId, onNotify]);
 
     if (!userId) return null;
 
@@ -30,7 +30,7 @@ export default function UserProfileDialog({userId, onClose}) {
                     <button className="icon-btn" type="button" onClick={onClose}><Icon name="close"/></button>
                 </header>
                 {loading ? (
-                    <div style={{textAlign: 'center', padding: '24px'}}>در حال دریافت...</div>
+                    <div className="u-text-center">در حال دریافت...</div>
                 ) : profile ? (
                     <div className="profile-card">
                         <PhotoCarousel photos={profile.photos} fallbackName={profile.user.full_name}/>

@@ -14,9 +14,8 @@
 - Upstream: https://fonts.google.com/icons
 - License: Apache License 2.0
 
-## Twemoji Emoji Images
+## Apple Emoji Images
 
-- Component: `public/assets/vendor/emoji/twemoji/72x72/*.png`
-- Source: Twemoji assets
-- Upstream: https://github.com/twitter/twemoji
-- License: Creative Commons Attribution 4.0 International (CC-BY 4.0)
+- Component: `public/emojis/*.png`
+- Source: Apple-style emoji PNG assets served locally by SELO
+- Usage: message rendering and emoji picker via `emoji-picker-react` with `EmojiStyle.APPLE`

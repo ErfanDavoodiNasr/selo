@@ -4,6 +4,7 @@ import {isDirectLike} from './utils/chat.js';
 import {messagePreview} from './utils/messagePreview.js';
 import {collectAckIds} from './utils/messages.js';
 import {useRealtimePoll} from './hooks/useRealtimePoll.js';
+import {createToast} from './lib/notify.js';
 import AuthScreen from './components/AuthScreen.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import ChatPanel from './components/ChatPanel.jsx';
@@ -23,7 +24,7 @@ export default function App() {
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
     const [groupSearchResults, setGroupSearchResults] = useState([]);
-    const [error, setError] = useState('');
+    const [toast, setToast] = useState(null);
     const [sending, setSending] = useState(false);
     const [replyTarget, setReplyTarget] = useState(null);
     const [forwardTarget, setForwardTarget] = useState(null);
@@ -38,6 +39,17 @@ export default function App() {
         document.body.dataset.theme = theme;
         localStorage.setItem('selo-theme', theme);
     }, [theme]);
+
+    const notify = useCallback((message, type = 'error') => {
+        const next = createToast(message, type);
+        if (next.message) {
+            setToast(next);
+        } else {
+            setToast(null);
+        }
+    }, []);
+
+    const clearToast = useCallback(() => setToast(null), []);
 
     const loadMe = useCallback(async () => {
         const response = await apiRequest('/me');
@@ -91,25 +103,25 @@ export default function App() {
         user,
         activeChat,
         setMessages,
-        setChats,
         loadChats,
         onIncomingMessages: ackIncoming,
+        onError: notify,
     });
 
     useEffect(() => {
         if (!activeChat) return undefined;
-        loadMessages(activeChat).catch((err) => setError(err.message));
+        loadMessages(activeChat).catch((err) => notify(err.message));
         return undefined;
-    }, [activeChat, loadMessages]);
+    }, [activeChat, loadMessages, notify]);
 
     useEffect(() => {
         if (!activeChat) return;
         if (isDirectLike(activeChat)) {
             apiRequest('/messages/mark-read', {method: 'POST', body: {conversation_id: activeChat.id}})
                 .then(() => loadChats())
-                .catch(() => {});
+                .catch((err) => notify(err.message));
         }
-    }, [activeChat, loadChats]);
+    }, [activeChat, loadChats, notify]);
 
     useEffect(() => {
         const query = searchQuery.trim();
@@ -132,7 +144,8 @@ export default function App() {
     const activeChatKey = useMemo(() => activeChat ? `${activeChat.chat_type}-${activeChat.id}` : '', [activeChat]);
 
     async function startChat(result) {
-        setError('');
+        notify('');
+        clearToast();
         const response = await apiRequest('/conversations', {method: 'POST', body: {user_id: result.id}});
         await loadChats();
         setSearchQuery('');
@@ -148,7 +161,7 @@ export default function App() {
     }
 
     async function joinGroup(group) {
-        setError('');
+        notify('');
         const handle = group.public_handle || String(group.id);
         const response = await apiRequest(`/groups/${handle}/join`, {method: 'POST', body: {}});
         const nextChats = await loadChats();
@@ -160,7 +173,7 @@ export default function App() {
     }
 
     async function openSavedMessages() {
-        setError('');
+        notify('');
         const response = await apiRequest('/conversations/saved', {method: 'POST'});
         const nextChats = await loadChats();
         const saved = nextChats.find((chat) => chat.chat_type === 'saved' && Number(chat.id) === Number(response.data.conversation_id));
@@ -199,7 +212,7 @@ export default function App() {
                     try {
                         const res = JSON.parse(xhr.responseText);
                         if (res.ok === false) {
-                            setError(res.error || 'آپلود ناموفق بود.');
+                            notify(res.error || 'آپلود ناموفق بود.');
                             reject(new Error(res.error));
                             return;
                         }
@@ -218,18 +231,18 @@ export default function App() {
                         await loadChats();
                         resolve();
                     } catch (err) {
-                        setError(err.message);
+                        notify(err.message);
                         reject(err);
                     }
                 } else {
-                    setError('آپلود فایل ناموفق بود.');
+                    notify('آپلود فایل ناموفق بود.');
                     reject(new Error('Upload failed'));
                 }
             });
             xhr.addEventListener('error', () => {
                 delete uploadXhrsRef.current[uploadId];
                 setUploadsInProgress((current) => current.filter((u) => u.id !== uploadId));
-                setError('خطا در شبکه هنگام آپلود.');
+                notify('خطا در شبکه هنگام آپلود.');
                 reject(new Error('Network error'));
             });
             xhr.addEventListener('abort', () => {
@@ -251,7 +264,7 @@ export default function App() {
     async function handleSendVoice(file) {
         if (!activeChat) return;
         setSending(true);
-        setError('');
+        notify('');
         const formData = new FormData();
         formData.append('file', file);
         formData.append('type', 'voice');
@@ -285,7 +298,8 @@ export default function App() {
             await loadMessages(activeChat);
             await loadChats();
         } catch (err) {
-            setError(err.message);
+            notify(err.message);
+            setMessages((current) => current.filter((message) => message.id !== optimistic.id));
         } finally {
             setSending(false);
         }
@@ -295,7 +309,7 @@ export default function App() {
         const body = draft.trim();
         if (!activeChat || !body || sending) return;
         setSending(true);
-        setError('');
+        notify('');
         const optimistic = {
             id: `local-${Date.now()}`,
             client_id: `web-${Date.now()}`,
@@ -325,7 +339,7 @@ export default function App() {
             await loadMessages(activeChat);
             await loadChats();
         } catch (err) {
-            setError(err.message);
+            notify(err.message);
             setMessages((current) => current.filter((message) => message.id !== optimistic.id));
             setDraft(body);
         } finally {
@@ -470,9 +484,9 @@ export default function App() {
                 onSearch={setSearchQuery}
                 onSelectChat={setActiveChat}
                 onStartChat={startChat}
-                onJoinGroup={(group) => joinGroup(group).catch((err) => setError(err.message))}
+                onJoinGroup={(group) => joinGroup(group).catch((err) => notify(err.message))}
                 onOpenSettings={() => setSettingsOpen(true)}
-                onOpenSaved={() => openSavedMessages().catch((err) => setError(err.message))}
+                onOpenSaved={() => openSavedMessages().catch((err) => notify(err.message))}
             />
             <ChatPanel
                 chat={activeChat}
@@ -493,14 +507,15 @@ export default function App() {
                 onClearReply={() => setReplyTarget(null)}
                 forwardTarget={forwardTarget}
                 onClearForward={() => setForwardTarget(null)}
-                onMessageAction={(action, message) => handleMessageAction(action, message).catch((err) => setError(err.message))}
-                onDeleteChatForMe={() => deleteActiveChat('me').catch((err) => setError(err.message))}
-                onDeleteChatForEveryone={() => deleteActiveChat('everyone').catch((err) => setError(err.message))}
+                onMessageAction={(action, message) => handleMessageAction(action, message).catch((err) => notify(err.message))}
+                onDeleteChatForMe={() => deleteActiveChat('me').catch((err) => notify(err.message))}
+                onDeleteChatForEveryone={() => deleteActiveChat('everyone').catch((err) => notify(err.message))}
+                onNotify={notify}
             />
-            {error && (
-                <div className="toast" role="alert">
-                    {error}
-                    <button type="button" onClick={() => setError('')}><Icon name="close"/></button>
+            {toast?.message && (
+                <div className={`toast ${toast.type === 'success' ? 'toast-success' : ''}`} role="alert">
+                    {toast.message}
+                    <button type="button" onClick={clearToast}><Icon name="close"/></button>
                 </div>
             )}
             {settingsOpen && (
@@ -512,10 +527,11 @@ export default function App() {
                     onLogout={logout}
                     theme={theme}
                     onToggleTheme={() => setTheme((v) => v === 'dark' ? 'light' : 'dark')}
+                    onNotify={notify}
                 />
             )}
             {targetProfileUserId && (
-                <UserProfileDialog userId={targetProfileUserId} onClose={() => setTargetProfileUserId(null)}/>
+                <UserProfileDialog userId={targetProfileUserId} onClose={() => setTargetProfileUserId(null)} onNotify={notify}/>
             )}
             {groupProfileId && (
                 <GroupProfileDialog
@@ -523,6 +539,7 @@ export default function App() {
                     currentUser={user}
                     onClose={() => setGroupProfileId(null)}
                     onGroupUpdated={loadChats}
+                    onNotify={notify}
                 />
             )}
         </div>

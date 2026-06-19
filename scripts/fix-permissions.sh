@@ -39,6 +39,10 @@ if [[ -d "$TARGET_DIR/scripts" ]]; then
   find "$TARGET_DIR/scripts" -type f -name "*.sh" -exec chmod 755 {} +
 fi
 
+if [[ -f "$TARGET_DIR/config/config.php" ]]; then
+  chmod 640 "$TARGET_DIR/config/config.php"
+fi
+
 # Optional ownership fix (for VPS/dedicated; usually unavailable on shared hosting).
 if [[ -n "$OWNER" && -n "$GROUP" ]]; then
   chown -R "$OWNER:$GROUP" "$TARGET_DIR"

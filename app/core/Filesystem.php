@@ -7,6 +7,7 @@ class Filesystem
     private static $config = [
         'dir_mode' => 0775,
         'file_mode' => 0664,
+        'config_file_mode' => 0640,
         'umask' => 0002,
     ];
     private static $initialized = false;
@@ -19,6 +20,7 @@ class Filesystem
         $fs = $config['filesystem'] ?? [];
         self::$config['dir_mode'] = self::normalizeMode($fs['dir_mode'] ?? 0775, 0775);
         self::$config['file_mode'] = self::normalizeMode($fs['file_mode'] ?? 0664, 0664);
+        self::$config['config_file_mode'] = self::normalizeMode($fs['config_file_mode'] ?? 0640, 0640);
         self::$config['umask'] = self::normalizeMode($fs['umask'] ?? 0002, 0002);
         @umask(self::$config['umask']);
         self::$initialized = true;
@@ -62,5 +64,18 @@ class Filesystem
             return;
         }
         @chmod($path, self::$config['file_mode']);
+    }
+
+    public static function applyConfigFileMode(string $path): void
+    {
+        if ($path === '' || !file_exists($path)) {
+            return;
+        }
+        @chmod($path, self::$config['config_file_mode']);
+    }
+
+    public static function configFileMode(): int
+    {
+        return (int)self::$config['config_file_mode'];
     }
 }

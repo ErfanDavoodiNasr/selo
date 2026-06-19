@@ -169,6 +169,7 @@ return [
     'filesystem' => [
         'dir_mode' => 0775,
         'file_mode' => 0664,
+        'config_file_mode' => 0640,
         'umask' => 0002,
     ],
 ];

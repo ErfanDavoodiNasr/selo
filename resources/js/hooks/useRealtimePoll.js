@@ -10,9 +10,9 @@ export function useRealtimePoll({
     user,
     activeChat,
     setMessages,
-    setChats,
     loadChats,
     onIncomingMessages,
+    onError,
 }) {
     const cursorsRef = useRef({lastMessageId: 0, lastReceiptId: 0});
 
@@ -37,17 +37,23 @@ export function useRealtimePoll({
                             setMessages((current) => mergeMessages(current, relevant));
                         }
                     }
-                    loadChats().catch(() => {});
+                    try {
+                        await loadChats();
+                    } catch (err) {
+                        onError?.(err.message || 'خطا در بروزرسانی فهرست گفتگوها');
+                    }
                 }
-            } catch {
-                // keep polling
+            } catch (err) {
+                onError?.(err.message || 'خطا در دریافت بروزرسانی‌ها');
             }
         }
 
         const pollTimer = window.setInterval(tick, POLL_MS);
         const chatTimer = window.setInterval(() => {
             if (!document.hidden && !cancelled) {
-                loadChats().catch(() => {});
+                loadChats().catch((err) => {
+                    onError?.(err.message || 'خطا در بروزرسانی فهرست گفتگوها');
+                });
             }
         }, CHAT_REFRESH_MS);
 
@@ -58,5 +64,5 @@ export function useRealtimePoll({
             window.clearInterval(pollTimer);
             window.clearInterval(chatTimer);
         };
-    }, [user, activeChat, setMessages, loadChats, onIncomingMessages]);
+    }, [user, activeChat, setMessages, loadChats, onIncomingMessages, onError]);
 }

@@ -1,8 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
-import EmojiPicker, {Theme} from 'emoji-picker-react';
+import EmojiPicker, {EmojiStyle, Theme} from 'emoji-picker-react';
 import Icon from './Icon.jsx';
 import MessageBubble from './MessageBubble.jsx';
-import {chatTitle, chatSubtitle, isDirectLike} from '../utils/chat.js';
+import {basePath} from '../lib/config.js';
+import {chatTitle, chatSubtitle, initials, isDirectLike} from '../utils/chat.js';
 import {messagePreview} from '../utils/messagePreview.js';
 
 export default function ChatPanel({
@@ -26,7 +27,8 @@ export default function ChatPanel({
                        onClearForward,
                        onMessageAction,
                        onDeleteChatForMe,
-                       onDeleteChatForEveryone
+                       onDeleteChatForEveryone,
+                       onNotify,
                    }) {
     const bottomRef = useRef(null);
     const fileInputRef = useRef(null);
@@ -93,7 +95,7 @@ export default function ChatPanel({
                 navigator.msGetUserMedia;
 
             if (!getMedia) {
-                alert('مرورگر شما ضبط صدا را پشتیبانی نمی‌کند یا برای استفاده از میکروفون به اتصال امن HTTPS نیاز است.');
+                onNotify?.('مرورگر شما ضبط صدا را پشتیبانی نمی‌کند یا برای استفاده از میکروفون به اتصال امن HTTPS نیاز است.');
                 return;
             }
 
@@ -120,7 +122,7 @@ export default function ChatPanel({
             mediaRecorder.start();
             setRecording(true);
         } catch (err) {
-            alert('دسترسی به میکروفون امکان‌پذیر نیست. ممکن است نیاز به اتصال امن HTTPS باشد: ' + err.message);
+            onNotify?.('دسترسی به میکروفون امکان‌پذیر نیست. ممکن است نیاز به اتصال امن HTTPS باشد: ' + err.message);
         }
     }
 
@@ -153,10 +155,9 @@ export default function ChatPanel({
                 <button className="icon-btn back-btn" type="button" onClick={onBack} title="بازگشت">
                     <Icon name="arrow_back"/>
                 </button>
-                <div style={{display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '12px'}}
-                     onClick={onHeaderClick}>
+                <div className="u-flex-center" onClick={onHeaderClick}>
                     {chatAvatarUrl ? (
-                        <img src={chatAvatarUrl} className="avatar" style={{objectFit: 'cover'}} alt={chatTitle(chat)}/>
+                        <img src={chatAvatarUrl} className="avatar u-object-cover" alt={chatTitle(chat)}/>
                     ) : (
                         <div className="avatar">{initials(chatTitle(chat))}</div>
                     )}
@@ -206,7 +207,7 @@ export default function ChatPanel({
                             <strong>{u.name}</strong>
                             <span>در حال آپلود... {u.progress}%</span>
                             <div className="upload-track">
-                                <div style={{width: `${u.progress}%`}}/>
+                                <div className="upload-fill" style={{width: `${u.progress}%`}}/>
                             </div>
                         </div>
                         <button type="button" className="icon-btn danger" title="لغو آپلود"
@@ -238,7 +239,7 @@ export default function ChatPanel({
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileChange}
-                    style={{display: 'none'}}
+                    className="u-hidden"
                     multiple
                 />
                 <button
@@ -252,12 +253,12 @@ export default function ChatPanel({
                 </button>
 
                 {recording ? (
-                    <div style={{display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between'}}>
+                    <div className="composer-recording">
                         <div className="recording-indicator">
                             <span className="recording-dot"/>
                             <span>در حال ضبط پیام صوتی ({formatRecTime(recSeconds)})</span>
                         </div>
-                        <button type="button" className="icon-btn danger" style={{marginLeft: '8px'}}
+                        <button type="button" className="icon-btn danger recording-cancel"
                                 onClick={() => stopRecording(false)}>
                             <Icon name="delete"/>
                         </button>

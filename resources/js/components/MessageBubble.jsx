@@ -94,7 +94,7 @@ export default function MessageBubble({
                 </div>
             )}
             {!mine && (
-                <div className="sender-name" style={{cursor: 'pointer'}} onClick={() => onUserClick(message.sender_id)}>
+                <div className="sender-name u-cursor-pointer" onClick={() => onUserClick(message.sender_id)}>
                     {message.sender_name}
                 </div>
             )}
@@ -104,7 +104,7 @@ export default function MessageBubble({
             {message.reply_id && <div className="reply-preview">پاسخ
                 به: {message.reply_body || message.reply_media_name || 'پیام'}</div>}
             {media && (
-                <div style={{margin: '4px 0'}}>
+                <div className="media-wrap">
                     {media.type === 'photo' && (
                         <img
                             className="message-image"

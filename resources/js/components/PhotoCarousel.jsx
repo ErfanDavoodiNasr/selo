@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
+import Icon from './Icon.jsx';
+import {basePath} from '../lib/config.js';
 import {initials} from '../utils/chat.js';
-import {apiUrl} from '../lib/api.js';
 
 export default function PhotoCarousel({photos, fallbackName}) {
     const [index, setIndex] = useState(0);
@@ -8,8 +9,7 @@ export default function PhotoCarousel({photos, fallbackName}) {
     if (!photos || photos.length === 0) {
         return (
             <div className="avatar-carousel">
-                <div className="brand-mark large"
-                     style={{width: '100%', height: '100%', borderRadius: '0', fontSize: '5rem'}}>
+                <div className="brand-mark large brand-mark--fill">
                     {initials(fallbackName)}
                 </div>
             </div>

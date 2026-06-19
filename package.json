@@ -15,7 +15,6 @@
     "vite": "^8.0.14"
   },
   "dependencies": {
-    "emoji-datasource-apple": "^16.0.0",
     "emoji-picker-react": "^4.19.1",
     "emoji-regex": "^10.6.0"
   }
