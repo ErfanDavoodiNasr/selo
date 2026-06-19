@@ -164,7 +164,13 @@ class UserController
     public static function getProfile(array $config, int $userId): void
     {
         $me = Auth::requireUser($config);
+        $viewerId = (int)$me['id'];
         $pdo = Database::pdo();
+
+        if (!self::canViewProfile($pdo, $config, $viewerId, $userId)) {
+            Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
+        }
+
         $stmt = $pdo->prepare('SELECT id, full_name, username, email, phone, bio, language, active_photo_id, last_seen_privacy, last_seen_at FROM ' . $config['db']['prefix'] . 'users WHERE id = ? LIMIT 1');
         $stmt->execute([$userId]);
         $user = $stmt->fetch();
@@ -183,7 +189,35 @@ class UserController
         $user['status_text'] = $status['text'];
         $user['is_online'] = $status['is_online'];
 
+        if ($viewerId !== $userId) {
+            unset($user['email'], $user['phone'], $user['last_seen_privacy']);
+        }
+
         Response::json(['ok' => true, 'data' => ['user' => $user, 'photos' => $photos]]);
+    }
+
+    private static function canViewProfile($pdo, array $config, int $viewerId, int $targetId): bool
+    {
+        if ($viewerId === $targetId) {
+            return true;
+        }
+
+        $prefix = $config['db']['prefix'];
+        $userOne = min($viewerId, $targetId);
+        $userTwo = max($viewerId, $targetId);
+        $conv = $pdo->prepare('SELECT id FROM ' . $prefix . 'conversations WHERE user_one_id = ? AND user_two_id = ? LIMIT 1');
+        $conv->execute([$userOne, $userTwo]);
+        if ($conv->fetch()) {
+            return true;
+        }
+
+        $group = $pdo->prepare('SELECT gm1.group_id FROM ' . $prefix . 'group_members gm1
+            INNER JOIN ' . $prefix . 'group_members gm2 ON gm2.group_id = gm1.group_id AND gm2.user_id = ? AND gm2.status = ?
+            WHERE gm1.user_id = ? AND gm1.status = ?
+            LIMIT 1');
+        $group->execute([$targetId, 'active', $viewerId, 'active']);
+
+        return (bool)$group->fetch();
     }
 
     public static function search(array $config): void
