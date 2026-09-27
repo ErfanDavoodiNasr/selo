@@ -24,6 +24,12 @@ if (is_file($composerAutoload)) {
 }
 
 $configFile = BASE_PATH . '/config/config.php';
+if (getenv('SELO_TESTING') === '1') {
+    $testConfigFile = (string)getenv('SELO_TEST_CONFIG');
+    if ($testConfigFile !== '' && is_file($testConfigFile)) {
+        $configFile = $testConfigFile;
+    }
+}
 $config = is_file($configFile) ? require $configFile : null;
 if ($config !== null && !is_array($config)) {
     $config = null;
@@ -67,5 +73,9 @@ if ($config && !defined('SELO_SKIP_DB_BOOTSTRAP')) {
 }
 
 if (is_array($config) && !empty($config['installed']) && !App\Core\InstallerCleanup::isInstallRequest()) {
-    App\Core\InstallerCleanup::removeIfPresent(BASE_PATH);
+    // Never auto-delete installer files during automated tests — the test
+    // server uses installed=true against the real BASE_PATH checkout.
+    if (getenv('SELO_TESTING') !== '1') {
+        App\Core\InstallerCleanup::removeIfPresent(BASE_PATH);
+    }
 }

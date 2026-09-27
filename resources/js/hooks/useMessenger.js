@@ -23,6 +23,7 @@ export function useMessenger() {
     const [forwardTarget, setForwardTarget] = useState(null);
     const [uploadsInProgress, setUploadsInProgress] = useState([]);
     const uploadXhrsRef = useRef({});
+    const activeChatRef = useRef(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [targetProfileUserId, setTargetProfileUserId] = useState(null);
     const [groupProfileId, setGroupProfileId] = useState(null);
@@ -59,11 +60,17 @@ export function useMessenger() {
 
     const loadMessages = useCallback(async (chat = activeChat) => {
         if (!chat) return;
+        const requestChatId = chat.id;
+        const requestChatType = chat.chat_type;
         const path = chat.chat_type === 'group' ? `/groups/${chat.id}/messages` : '/messages';
         const response = await apiRequest(path, {
             params: chat.chat_type === 'group' ? {limit: 80} : {conversation_id: chat.id, limit: 80},
         });
         const next = response.data || [];
+        const currentChat = activeChatRef.current;
+        if (currentChat && (currentChat.id !== requestChatId || currentChat.chat_type !== requestChatType)) {
+            return;
+        }
         setMessages(next);
         const ackIds = collectAckIds(next, user?.id);
         if (ackIds.length) {
@@ -86,6 +93,10 @@ export function useMessenger() {
             body: {message_ids: ackIds, status: 'delivered'},
         }).catch((err) => notify(err.message));
     }, [user?.id, notify]);
+
+    useEffect(() => {
+        activeChatRef.current = activeChat;
+    }, [activeChat]);
 
     useEffect(() => {
         authenticate()

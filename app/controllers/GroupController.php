@@ -426,10 +426,17 @@ class GroupController
             $stmt->execute([$tokenHash]);
             $tokenRow = $stmt->fetch();
             if (!$tokenRow) {
-                $retrySql = 'SELECT group_id FROM ' . $table . ' WHERE token_hash = ? AND used_by_user_id = ?';
-                $retryParams = [$tokenHash, $userId];
+                // Idempotent retry only for the same user who already consumed the token,
+                // only while they remain an active member, and only shortly after use.
+                // This prevents removed members from rejoining via a previously used invite link.
+                $retrySql = 'SELECT t.group_id FROM ' . $table . ' t
+                    INNER JOIN ' . $config['db']['prefix'] . 'group_members gm
+                        ON gm.group_id = t.group_id AND gm.user_id = ? AND gm.status = ?
+                    WHERE t.token_hash = ? AND t.used_by_user_id = ? AND t.used_at IS NOT NULL
+                      AND t.used_at > DATE_SUB(NOW(), INTERVAL 2 MINUTE)';
+                $retryParams = [$userId, 'active', $tokenHash, $userId];
                 if ($expectedGroupId > 0) {
-                    $retrySql .= ' AND group_id = ?';
+                    $retrySql .= ' AND t.group_id = ?';
                     $retryParams[] = $expectedGroupId;
                 }
                 $retrySql .= ' LIMIT 1';
@@ -593,8 +600,51 @@ class GroupController
         $now = date('Y-m-d H:i:s');
         $update = $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'group_members SET status = ?, removed_at = ? WHERE group_id = ? AND user_id = ?');
         $update->execute(['removed', $now, $groupId, $memberId]);
+        self::invalidatePrivateInviteTokens($pdo, $config, $groupId);
         Logger::info('group_remove_member', ['group_id' => $groupId, 'member_id' => $memberId], 'group');
         Response::json(['ok' => true]);
+    }
+
+    public static function leave(array $config, int $groupId): void
+    {
+        $user = Auth::requireUser($config);
+        RequestGuard::guardWrite($config, 'group_leave', (int)$user['id']);
+        $pdo = Database::pdo();
+        $group = self::fetchGroupById($pdo, $config, $groupId);
+        if (!$group) {
+            Response::json(['ok' => false, 'error' => 'گروه یافت نشد.'], 404);
+        }
+
+        $membership = self::getMembership($pdo, $config, $groupId, (int)$user['id']);
+        if (!$membership || $membership['status'] !== 'active') {
+            Response::json(['ok' => false, 'error' => 'گروه یافت نشد.'], 404);
+        }
+        if ((int)$group['owner_user_id'] === (int)$user['id'] || $membership['role'] === 'owner') {
+            Response::json(['ok' => false, 'error' => 'مالک نمی‌تواند گروه را ترک کند. ابتدا مالکیت را واگذار کنید یا عضو را حذف کنید.'], 422);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $update = $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'group_members SET status = ?, removed_at = ? WHERE group_id = ? AND user_id = ? AND status = ?');
+        $update->execute(['removed', $now, $groupId, (int)$user['id'], 'active']);
+        if ((int)$update->rowCount() !== 1) {
+            Response::json(['ok' => false, 'error' => 'خروج از گروه ممکن نیست.'], 409);
+        }
+
+        $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'user_conversation_settings WHERE user_id = ? AND chat_type = ? AND chat_id = ?')
+            ->execute([(int)$user['id'], 'group', $groupId]);
+
+        Logger::info('group_leave', ['group_id' => $groupId, 'user_id' => (int)$user['id']], 'group');
+        Response::json(['ok' => true]);
+    }
+
+    private static function invalidatePrivateInviteTokens($pdo, array $config, int $groupId): void
+    {
+        self::ensureInviteTokenTable($pdo, $config);
+        $table = $config['db']['prefix'] . 'group_invite_tokens';
+        $pdo->prepare('UPDATE ' . $table . ' SET expires_at = NOW() WHERE group_id = ? AND used_at IS NULL AND expires_at > NOW()')
+            ->execute([$groupId]);
+        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'groups SET private_invite_token = NULL, updated_at = NOW() WHERE id = ?')
+            ->execute([$groupId]);
     }
 
     public static function listMessages(array $config, int $groupId): void

@@ -136,9 +136,8 @@ class MessageController
         }
 
         if ($replyTo) {
-            $replyCheck = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'messages WHERE id = ? AND conversation_id = ? LIMIT 1');
-            $replyCheck->execute([$replyTo, $conversationId]);
-            if (!$replyCheck->fetch()) {
+            $replyRow = MessageAccessService::requireReadableMessage($pdo, $config, $replyTo, (int)$user['id']);
+            if (!$replyRow || (int)($replyRow['conversation_id'] ?? 0) !== $conversationId) {
                 Response::json(['ok' => false, 'error' => 'پیام مرجع یافت نشد.'], 422);
             }
         }
@@ -297,21 +296,22 @@ class MessageController
         }
 
         $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT id, sender_id, type, is_deleted_for_all FROM ' . $config['db']['prefix'] . 'messages WHERE id = ? LIMIT 1');
-        $stmt->execute([$messageId]);
-        $msg = $stmt->fetch();
+        $msg = MessageAccessService::requireReadableMessage($pdo, $config, $messageId, (int)$user['id']);
         if (!$msg || (int)$msg['sender_id'] !== (int)$user['id']) {
             Response::json(['ok' => false, 'error' => 'دسترسی غیرمجاز.'], 403);
         }
-        if ((int)$msg['is_deleted_for_all'] === 1) {
-            Response::json(['ok' => false, 'error' => 'این پیام قابل ویرایش نیست.'], 422);
-        }
-        if ((string)$msg['type'] !== 'text') {
+        $typeStmt = $pdo->prepare('SELECT type FROM ' . $config['db']['prefix'] . 'messages WHERE id = ? LIMIT 1');
+        $typeStmt->execute([$messageId]);
+        $typeRow = $typeStmt->fetch();
+        if (!$typeRow || (string)$typeRow['type'] !== 'text') {
             Response::json(['ok' => false, 'error' => 'فقط پیام متنی قابل ویرایش است.'], 422);
         }
 
         $update = $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'messages SET body = ? WHERE id = ? AND sender_id = ? AND type = ? AND is_deleted_for_all = 0');
         $update->execute([$body, $messageId, (int)$user['id'], 'text']);
+        if ((int)$update->rowCount() === 0) {
+            Response::json(['ok' => false, 'error' => 'این پیام قابل ویرایش نیست.'], 422);
+        }
 
         Response::json([
             'ok' => true,
@@ -476,6 +476,9 @@ class MessageController
             $update->execute([$messageId]);
             $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'message_attachments WHERE message_id = ?')->execute([$messageId]);
             $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'message_reactions WHERE message_id = ?')->execute([$messageId]);
+            if (!empty($row['conversation_id'])) {
+                self::recomputeConversationLastMessage($pdo, $config, (int)$row['conversation_id']);
+            }
             $pdo->commit();
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -488,6 +491,22 @@ class MessageController
             MediaLifecycleService::deleteIfUnreferenced($config, $mediaId);
         }
         Response::json(['ok' => true]);
+    }
+
+    private static function recomputeConversationLastMessage($pdo, array $config, int $conversationId): void
+    {
+        $stmt = $pdo->prepare('SELECT id, created_at FROM ' . $config['db']['prefix'] . 'messages
+            WHERE conversation_id = ? AND is_deleted_for_all = 0
+            ORDER BY id DESC LIMIT 1');
+        $stmt->execute([$conversationId]);
+        $last = $stmt->fetch();
+        if ($last) {
+            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'conversations SET last_message_id = ?, last_message_at = ? WHERE id = ?')
+                ->execute([(int)$last['id'], $last['created_at'], $conversationId]);
+            return;
+        }
+        $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'conversations SET last_message_id = NULL, last_message_at = NULL WHERE id = ?')
+            ->execute([$conversationId]);
     }
 
     public static function react(array $config, int $messageId): void

@@ -5,10 +5,10 @@
   "version": "1.0.0",
   "description": "React/Vite build tooling for committed SELO browser assets",
   "scripts": {
-    "prebuild": "node scripts/generate-emoji-manifest.js",
-    "build": "vite build && node scripts/sanitize-build-assets.js",
-    "postinstall": "node scripts/generate-emoji-manifest.js",
-    "predev": "node scripts/generate-emoji-manifest.js",
+    "prebuild": "node scripts/generate-emoji-manifest.cjs",
+    "build": "vite build && node scripts/sanitize-build-assets.cjs",
+    "postinstall": "node scripts/generate-emoji-manifest.cjs",
+    "predev": "node scripts/generate-emoji-manifest.cjs",
     "dev": "vite --host 127.0.0.1",
     "lint": "eslint resources/js"
   },

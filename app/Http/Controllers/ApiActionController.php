@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\JsonExit;
 use App\Core\LogContext;
 use App\Core\Logger;
 use App\Core\SecurityHeaders;
@@ -27,6 +28,7 @@ class ApiActionController
         }
 
         Auth::requireConfiguredJwtSecret($config);
+        Auth::clearRequestState();
 
         LogContext::setIsApi(true);
         Logger::info('request_start', [], 'api');
@@ -37,6 +39,9 @@ class ApiActionController
             $handler();
             $content = ob_get_clean();
             $status = http_response_code() ?: 200;
+        } catch (JsonExit $exit) {
+            $content = ob_get_clean();
+            $status = $exit->statusCode() ?: (http_response_code() ?: 200);
         } catch (Throwable $throwable) {
             if (ob_get_level() > 0) {
                 ob_end_clean();

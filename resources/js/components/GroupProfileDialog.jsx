@@ -182,6 +182,32 @@ export default function GroupProfileDialog({groupId, currentUser, onClose, onGro
                                 ))}
                             </div>
                         </div>
+
+                        {info.is_member && !isOwner && (
+                            <div className="u-stack-sm" style={{marginTop: '1rem'}}>
+                                <button
+                                    type="button"
+                                    className="tool-btn"
+                                    disabled={updating}
+                                    onClick={async () => {
+                                        if (!window.confirm('از گروه خارج می‌شوید؟')) return;
+                                        setUpdating(true);
+                                        try {
+                                            await apiRequest(`/groups/${groupId}/leave`, {method: 'POST', body: {}});
+                                            onNotify?.('از گروه خارج شدید.', 'success');
+                                            onGroupUpdated?.();
+                                            onClose?.();
+                                        } catch (err) {
+                                            onNotify?.('خروج از گروه ناموفق بود: ' + err.message);
+                                        } finally {
+                                            setUpdating(false);
+                                        }
+                                    }}
+                                >
+                                    ترک گروه
+                                </button>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div>اطلاعات گروه یافت نشد.</div>

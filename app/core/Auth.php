@@ -10,6 +10,12 @@ class Auth
     private static $authSource = null;
     private static $revokedTableEnsured = false;
 
+    public static function clearRequestState(): void
+    {
+        self::$user = null;
+        self::$authSource = null;
+    }
+
     public static function issueToken(array $user, array $config): string
     {
         self::requireConfiguredJwtSecret($config);
@@ -105,6 +111,10 @@ class Auth
             return null;
         }
         [$header, $payload, $signature] = $parts;
+        $decodedHeader = json_decode(Utils::base64UrlDecode($header), true);
+        if (!is_array($decodedHeader) || ($decodedHeader['alg'] ?? null) !== 'HS256') {
+            return null;
+        }
         $secret = (string)($config['app']['jwt_secret'] ?? '');
         if (!self::isConfiguredJwtSecret($secret)) {
             return null;

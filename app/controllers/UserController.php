@@ -62,12 +62,25 @@ class UserController
         }
 
         $passwordHash = null;
+        $passwordChanging = false;
         if ($password !== '') {
+            $currentPassword = (string)($data['current_password'] ?? '');
+            if ($currentPassword === '') {
+                Response::json(['ok' => false, 'error' => 'برای تغییر رمز عبور، رمز فعلی الزامی است.'], 422);
+            }
+            $pdoCheck = Database::pdo();
+            $hashStmt = $pdoCheck->prepare('SELECT password_hash FROM ' . $config['db']['prefix'] . 'users WHERE id = ? LIMIT 1');
+            $hashStmt->execute([(int)$user['id']]);
+            $hashRow = $hashStmt->fetch();
+            if (!$hashRow || !password_verify($currentPassword, (string)$hashRow['password_hash'])) {
+                Response::json(['ok' => false, 'error' => 'رمز عبور فعلی نادرست است.'], 422);
+            }
             $passwordErrors = Validator::password($password);
             if (!empty($passwordErrors)) {
                 Response::json(['ok' => false, 'error' => implode(' ', $passwordErrors)], 422);
             }
             $passwordHash = password_hash($password, PASSWORD_BCRYPT);
+            $passwordChanging = true;
         }
 
         $pdo = Database::pdo();
@@ -101,6 +114,17 @@ class UserController
             }
             throw $e;
         }
+
+        if ($passwordChanging) {
+            AuthController::revokeAllRefreshTokensForUser($config, (int)$user['id']);
+            $token = Auth::requestToken();
+            if (is_string($token) && trim($token) !== '') {
+                Auth::revokeToken($config, $token);
+            }
+            AuthController::clearAuthCookiesPublic($config);
+            Response::json(['ok' => true, 'data' => ['password_changed' => true, 'reauth_required' => true]]);
+        }
+
         Response::json(['ok' => true]);
     }
 

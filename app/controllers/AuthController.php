@@ -26,11 +26,23 @@ class AuthController
 
     public static function logout(array $config): void
     {
+        // Prefer CSRF when present; allow Bearer-only logout without cookie CSRF.
+        $authHeader = Request::header('Authorization');
+        $hasBearer = is_string($authHeader) && preg_match('/Bearer\s+\S+/i', $authHeader);
+        if (!$hasBearer) {
+            Auth::requireCsrfCookie();
+        }
         $token = Auth::requestToken();
+        $user = null;
         if (is_string($token) && trim($token) !== '') {
+            $user = Auth::userFromToken($config, $token);
             Auth::revokeToken($config, $token);
         }
-        self::revokeRefreshFromCookie($config);
+        if ($user) {
+            self::revokeAllRefreshTokensForUser($config, (int)$user['id']);
+        } else {
+            self::revokeRefreshFromCookie($config);
+        }
         self::clearAuthCookies($config);
         Response::json(['ok' => true]);
     }
@@ -96,6 +108,26 @@ class AuthController
             'httponly' => true,
             'samesite' => 'Strict',
         ]);
+    }
+
+    public static function clearAuthCookiesPublic(array $config): void
+    {
+        self::clearAuthCookies($config);
+    }
+
+    public static function revokeAllRefreshTokensForUser(array $config, int $userId): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        self::ensureRefreshTokensTable($config);
+        $pdo = Database::pdo();
+        if (!$pdo) {
+            return;
+        }
+        $table = $config['db']['prefix'] . 'refresh_tokens';
+        $stmt = $pdo->prepare('UPDATE ' . $table . ' SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL');
+        $stmt->execute([$userId]);
     }
 
     private static function isSecureRequest(): bool
@@ -321,6 +353,7 @@ class AuthController
     private static function issueRefreshToken(array $config, int $userId): void
     {
         self::ensureRefreshTokensTable($config);
+        self::revokeAllRefreshTokensForUser($config, $userId);
         $raw = bin2hex(random_bytes(32));
         $hash = hash('sha256', $raw);
         $expiresAt = date('Y-m-d H:i:s', time() + self::refreshTtlSeconds($config));

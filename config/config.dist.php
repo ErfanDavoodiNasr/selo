@@ -49,6 +49,7 @@ return [
     'realtime' => [
         'mode' => 'auto',
         'sse_enabled' => true,
+        'poll_interval_ms' => 3500,
         'poll_per_user_concurrency' => 1,
         'poll_per_ip_concurrency' => 4,
         'sse_retry_ms' => 2000,
@@ -90,6 +91,7 @@ return [
             'group_join' => 16 * 1024,
             'group_invite' => 16 * 1024,
             'group_remove_member' => 4 * 1024,
+            'group_leave' => 4 * 1024,
             'me_update' => 24 * 1024,
             'me_settings' => 8 * 1024,
             'mark_read' => 16 * 1024,
@@ -101,7 +103,7 @@ return [
             'profile_photo_delete' => 4 * 1024,
         ],
         'max_array_items' => [
-            'send_media_ids' => 20,
+            'send_media_ids' => 10,
             'ack_message_ids' => 500,
         ],
         'endpoints' => [

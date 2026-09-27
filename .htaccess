@@ -25,8 +25,9 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
     </Files>
 </IfModule>
 
-# Block access to sensitive directories
-RewriteRule ^(config|storage|app|database|signaling)(/|$) - [F]
+# Block access to sensitive directories and tooling artifacts
+RewriteRule ^(config|storage|app|database|signaling|vendor|bootstrap|resources|scripts|tests)(/|$) - [F]
+RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json|phpstan\.neon|artisan|vite\.config\.js|eslint\.config\.js|jsconfig\.json)$ - [F]
 
 # Serve public assets directly from /public
 RewriteRule ^assets/(.*)$ public/assets/$1 [L,NC]

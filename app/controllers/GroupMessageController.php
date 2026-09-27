@@ -145,9 +145,8 @@ class GroupMessageController
         }
 
         if ($replyTo) {
-            $replyCheck = $pdo->prepare('SELECT id FROM ' . $config['db']['prefix'] . 'messages WHERE id = ? AND group_id = ? LIMIT 1');
-            $replyCheck->execute([$replyTo, $groupId]);
-            if (!$replyCheck->fetch()) {
+            $replyRow = MessageAccessService::requireReadableMessage($pdo, $config, $replyTo, (int)$user['id']);
+            if (!$replyRow || (int)($replyRow['group_id'] ?? 0) !== $groupId) {
                 Response::json(['ok' => false, 'error' => 'پیام مرجع یافت نشد.'], 422);
             }
         }

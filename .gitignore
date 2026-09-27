@@ -15,6 +15,7 @@
 vendor/
 composer.phar
 .phpunit.result.cache
+.phpunit.cache/
 
 # Node build tooling and generated assets are produced by GitHub Actions.
 node_modules/

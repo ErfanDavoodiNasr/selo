@@ -41,6 +41,8 @@ Route::post('/groups/{groupId}/invite', fn(int $groupId) => $api(fn() => GroupCo
 Route::delete('/groups/{groupId}/members/{memberId}', fn(int $groupId, int $memberId) => $api(fn() => GroupController::removeMember($GLOBALS['config'], $groupId, $memberId)))
     ->whereNumber('groupId')
     ->whereNumber('memberId');
+Route::post('/groups/{groupId}/leave', fn(int $groupId) => $api(fn() => GroupController::leave($GLOBALS['config'], $groupId)))
+    ->whereNumber('groupId');
 Route::get('/groups/{slug}', fn(string $slug) => $api(fn() => GroupController::info($GLOBALS['config'], $slug)))
     ->where('slug', '[a-z0-9_]+');
 Route::patch('/groups/{groupId}', fn(int $groupId) => $api(fn() => GroupController::update($GLOBALS['config'], $groupId)))

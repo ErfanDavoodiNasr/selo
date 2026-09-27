@@ -38,6 +38,9 @@ class Response
         }
 
         echo json_encode($data, JSON_UNESCAPED_UNICODE);
+        if (getenv('SELO_TESTING') === '1') {
+            throw new JsonExit($status);
+        }
         exit;
     }
 }

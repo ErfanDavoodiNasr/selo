@@ -9,6 +9,8 @@ const CHAT_REFRESH_MS = 15000;
 export function useRealtimePoll(props) {
     const {user, loadChats, onError} = props;
     const cursorsRef = useRef({lastMessageId: 0, lastReceiptId: 0});
+    const inFlightRef = useRef(false);
+    const backoffUntilRef = useRef(0);
     const handleEvents = useRealtimeEvents(props);
 
     useEffect(() => {
@@ -17,7 +19,9 @@ export function useRealtimePoll(props) {
         let cancelled = false;
 
         async function tick() {
-            if (document.hidden || cancelled) return;
+            if (document.hidden || cancelled || inFlightRef.current) return;
+            if (Date.now() < backoffUntilRef.current) return;
+            inFlightRef.current = true;
             try {
                 const data = await pollRealtime(cursorsRef.current);
                 const cursors = await handleEvents(data);
@@ -27,8 +31,19 @@ export function useRealtimePoll(props) {
                         lastReceiptId: cursors.lastReceiptId ?? cursorsRef.current.lastReceiptId,
                     };
                 }
+                backoffUntilRef.current = 0;
             } catch (err) {
-                onError?.(err.message || 'خطا در دریافت بروزرسانی‌ها');
+                const message = err?.message || 'خطا در دریافت بروزرسانی‌ها';
+                const isRateLimited = /429|بیش از حد|rate/i.test(message);
+                if (isRateLimited) {
+                    const jitter = Math.floor(Math.random() * 500);
+                    backoffUntilRef.current = Date.now() + POLL_MS + jitter;
+                } else {
+                    onError?.(message);
+                    backoffUntilRef.current = Date.now() + Math.min(POLL_MS * 2, 15000);
+                }
+            } finally {
+                inFlightRef.current = false;
             }
         }
 

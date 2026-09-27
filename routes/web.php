@@ -22,7 +22,7 @@ Route::fallback(function () {
         $sseEnabled = true;
     }
 
-    $pollIntervalMs = max(1000, min(10000, (int)($config['realtime']['sse_poll_min_ms'] ?? 3500)));
+    $pollIntervalMs = max(1000, min(10000, (int)($config['realtime']['poll_interval_ms'] ?? $config['realtime']['sse_poll_min_ms'] ?? 3500)));
     $sseRetryMs = max(1000, (int)($config['realtime']['sse_retry_ms'] ?? 2000));
 
     return response()

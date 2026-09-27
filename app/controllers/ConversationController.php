@@ -8,6 +8,8 @@ use App\Core\Auth;
 use App\Core\Database;
 use App\Core\DbUtils;
 use App\Core\LastSeenService;
+use App\Core\MediaLifecycleService;
+use App\Core\MessageAccessService;
 use App\Core\MessageReceiptService;
 use App\Core\PresenceService;
 use App\Core\Request;
@@ -25,7 +27,9 @@ class ConversationController
         $limit = max(20, min(200, $limit));
         $perTypeLimit = min(400, $limit * 2);
         $pdo = Database::pdo();
-        $sql = 'SELECT c.id, c.created_at AS conv_created_at, c.last_message_at, m.body AS last_body, m.type AS last_type, m.sender_id AS last_sender_id,
+        $sql = 'SELECT c.id, c.created_at AS conv_created_at,
+                COALESCE(m.created_at, c.created_at) AS last_message_at,
+                m.body AS last_body, m.type AS last_type, m.sender_id AS last_sender_id,
                 m.attachments_count AS last_attachments_count,
                 mf.original_name AS last_file_name,
                 u.id AS other_id, u.full_name AS other_name, u.username AS other_username,
@@ -34,22 +38,28 @@ class ConversationController
                 FROM ' . $config['db']['prefix'] . 'conversations c
                 JOIN ' . $config['db']['prefix'] . 'users u
                     ON u.id = CASE WHEN c.user_one_id = ? THEN c.user_two_id ELSE c.user_one_id END
-                LEFT JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = c.last_message_id
+                LEFT JOIN (
+                    SELECT vm.conversation_id, MAX(vm.id) AS visible_last_id
+                    FROM ' . $config['db']['prefix'] . 'messages vm
+                    WHERE vm.conversation_id IS NOT NULL
+                      AND vm.is_deleted_for_all = 0
+                      AND NOT EXISTS (
+                          SELECT 1 FROM ' . $config['db']['prefix'] . 'message_deletions md
+                          WHERE md.message_id = vm.id AND md.user_id = ?
+                      )
+                    GROUP BY vm.conversation_id
+                ) vl ON vl.conversation_id = c.id
+                LEFT JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = vl.visible_last_id
                 LEFT JOIN ' . $config['db']['prefix'] . 'media_files mf ON mf.id = m.media_id
                 LEFT JOIN ' . $config['db']['prefix'] . 'user_profile_photos up ON up.id = u.active_photo_id
                 WHERE (c.user_one_id = ? OR c.user_two_id = ?)
                 AND (
-                    c.last_message_id IS NULL OR EXISTS (
-                        SELECT 1 FROM ' . $config['db']['prefix'] . 'messages vm
-                        WHERE vm.conversation_id = c.id
-                          AND vm.is_deleted_for_all = 0
-                          AND NOT EXISTS (
-                              SELECT 1 FROM ' . $config['db']['prefix'] . 'message_deletions md
-                              WHERE md.message_id = vm.id AND md.user_id = ?
-                          )
+                    vl.visible_last_id IS NOT NULL OR NOT EXISTS (
+                        SELECT 1 FROM ' . $config['db']['prefix'] . 'messages any_m
+                        WHERE any_m.conversation_id = c.id
                     )
                 )
-                ORDER BY c.last_message_at DESC, c.id DESC
+                ORDER BY last_message_at DESC, c.id DESC
                 LIMIT ' . $perTypeLimit;
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$user['id'], $user['id'], $user['id'], $user['id']]);
@@ -102,7 +112,12 @@ class ConversationController
                     SELECT gm2.group_id, MAX(m2.id) AS last_message_id
                     FROM ' . $config['db']['prefix'] . 'group_members gm2
                     LEFT JOIN ' . $config['db']['prefix'] . 'messages m2
-                        ON m2.group_id = gm2.group_id AND m2.is_deleted_for_all = 0
+                        ON m2.group_id = gm2.group_id
+                       AND m2.is_deleted_for_all = 0
+                       AND NOT EXISTS (
+                           SELECT 1 FROM ' . $config['db']['prefix'] . 'message_deletions md
+                           WHERE md.message_id = m2.id AND md.user_id = ?
+                       )
                     WHERE gm2.user_id = ? AND gm2.status = ?
                     GROUP BY gm2.group_id
                 ) glast ON glast.group_id = g.id
@@ -112,7 +127,7 @@ class ConversationController
                 ORDER BY COALESCE(m.created_at, g.created_at) DESC, g.id DESC
                 LIMIT ' . $perTypeLimit;
         $gStmt = $pdo->prepare($groupSql);
-        $gStmt->execute([$user['id'], 'active', $user['id'], 'active']);
+        $gStmt->execute([$user['id'], 'active', $user['id'], $user['id'], 'active']);
         $groups = $gStmt->fetchAll();
         $groupItems = [];
         foreach ($groups as $group) {
@@ -241,11 +256,28 @@ class ConversationController
 
         $muted = !empty($data['muted']) ? 1 : 0;
         $pinnedMessageId = isset($data['pinned_message_id']) && (int)$data['pinned_message_id'] > 0 ? (int)$data['pinned_message_id'] : null;
-        $pinnedPreview = trim((string)($data['pinned_preview'] ?? ''));
-        if ($pinnedPreview !== '') {
-            $pinnedPreview = mb_substr($pinnedPreview, 0, 255, 'UTF-8');
-        } else {
-            $pinnedPreview = null;
+        $pinnedPreview = null;
+        if ($pinnedMessageId !== null) {
+            $pinRow = MessageAccessService::requireReadableMessage($pdo, $config, $pinnedMessageId, (int)$user['id']);
+            if (!$pinRow) {
+                Response::json(['ok' => false, 'error' => 'پیام پین نامعتبر است.'], 422);
+            }
+            if ($chatType === 'direct') {
+                if ((int)($pinRow['conversation_id'] ?? 0) !== $chatId) {
+                    Response::json(['ok' => false, 'error' => 'پیام پین متعلق به این گفتگو نیست.'], 422);
+                }
+            } elseif ((int)($pinRow['group_id'] ?? 0) !== $chatId) {
+                Response::json(['ok' => false, 'error' => 'پیام پین متعلق به این گروه نیست.'], 422);
+            }
+            $previewStmt = $pdo->prepare('SELECT body, type FROM ' . $config['db']['prefix'] . 'messages WHERE id = ? LIMIT 1');
+            $previewStmt->execute([$pinnedMessageId]);
+            $previewRow = $previewStmt->fetch();
+            $rawPreview = trim((string)($previewRow['body'] ?? ''));
+            if ($rawPreview === '') {
+                $type = (string)($previewRow['type'] ?? 'text');
+                $rawPreview = $type === 'text' ? '' : $type;
+            }
+            $pinnedPreview = $rawPreview !== '' ? mb_substr($rawPreview, 0, 255, 'UTF-8') : null;
         }
         $now = date('Y-m-d H:i:s');
         $sql = 'INSERT INTO ' . $config['db']['prefix'] . 'user_conversation_settings (user_id, chat_type, chat_id, muted, pinned_message_id, pinned_preview, updated_at)
@@ -300,19 +332,71 @@ class ConversationController
         RequestGuard::guardWrite($config, 'delete_for_everyone', (int)$user['id']);
         $conversationId = self::requestConversationId();
         $pdo = Database::pdo();
-        self::requireDirectAccess($pdo, $config, $conversationId, (int)$user['id']);
+        $conv = self::requireDirectAccess($pdo, $config, $conversationId, (int)$user['id']);
+
+        // Conversation-level "delete for everyone" is restricted to the caller's own messages.
+        // Other participants' messages are only hidden for the caller (delete-for-me).
+        // This prevents one party from unilaterally wiping the peer's history.
+        $userId = (int)$user['id'];
+        $mediaIds = [];
         try {
             $pdo->beginTransaction();
-            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'messages SET is_deleted_for_all = 1, body = NULL, media_id = NULL, attachments_count = 0 WHERE conversation_id = ?')
-                ->execute([$conversationId]);
-            $pdo->prepare('DELETE ma FROM ' . $config['db']['prefix'] . 'message_attachments ma JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = ma.message_id WHERE m.conversation_id = ?')
-                ->execute([$conversationId]);
-            $pdo->prepare('DELETE mr FROM ' . $config['db']['prefix'] . 'message_reactions mr JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = mr.message_id WHERE m.conversation_id = ?')
-                ->execute([$conversationId]);
-            $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'user_conversation_settings WHERE chat_type = ? AND chat_id = ?')
-                ->execute(['direct', $conversationId]);
-            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'conversations SET last_message_id = NULL, last_message_at = NULL WHERE id = ?')
-                ->execute([$conversationId]);
+
+            $mediaStmt = $pdo->prepare('SELECT media_id FROM ' . $config['db']['prefix'] . 'messages
+                WHERE conversation_id = ? AND sender_id = ? AND media_id IS NOT NULL AND is_deleted_for_all = 0');
+            $mediaStmt->execute([$conversationId, $userId]);
+            foreach ($mediaStmt->fetchAll() as $row) {
+                $mid = (int)($row['media_id'] ?? 0);
+                if ($mid > 0) {
+                    $mediaIds[] = $mid;
+                }
+            }
+            $attStmt = $pdo->prepare('SELECT ma.media_id FROM ' . $config['db']['prefix'] . 'message_attachments ma
+                INNER JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = ma.message_id
+                WHERE m.conversation_id = ? AND m.sender_id = ? AND m.is_deleted_for_all = 0');
+            $attStmt->execute([$conversationId, $userId]);
+            foreach ($attStmt->fetchAll() as $row) {
+                $mid = (int)($row['media_id'] ?? 0);
+                if ($mid > 0) {
+                    $mediaIds[] = $mid;
+                }
+            }
+            $mediaIds = array_values(array_unique($mediaIds));
+
+            $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'messages
+                SET is_deleted_for_all = 1, body = NULL, media_id = NULL, attachments_count = 0
+                WHERE conversation_id = ? AND sender_id = ? AND is_deleted_for_all = 0')
+                ->execute([$conversationId, $userId]);
+            $pdo->prepare('DELETE ma FROM ' . $config['db']['prefix'] . 'message_attachments ma
+                INNER JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = ma.message_id
+                WHERE m.conversation_id = ? AND m.sender_id = ?')
+                ->execute([$conversationId, $userId]);
+            $pdo->prepare('DELETE mr FROM ' . $config['db']['prefix'] . 'message_reactions mr
+                INNER JOIN ' . $config['db']['prefix'] . 'messages m ON m.id = mr.message_id
+                WHERE m.conversation_id = ? AND m.sender_id = ?')
+                ->execute([$conversationId, $userId]);
+
+            $now = date('Y-m-d H:i:s');
+            $pdo->prepare('INSERT IGNORE INTO ' . $config['db']['prefix'] . 'message_deletions (message_id, user_id, deleted_at)
+                SELECT id, ?, ? FROM ' . $config['db']['prefix'] . 'messages
+                WHERE conversation_id = ? AND sender_id <> ? AND is_deleted_for_all = 0')
+                ->execute([$userId, $now, $conversationId, $userId]);
+
+            $pdo->prepare('DELETE FROM ' . $config['db']['prefix'] . 'user_conversation_settings WHERE user_id = ? AND chat_type = ? AND chat_id = ?')
+                ->execute([$userId, 'direct', $conversationId]);
+
+            $lastStmt = $pdo->prepare('SELECT id, created_at FROM ' . $config['db']['prefix'] . 'messages
+                WHERE conversation_id = ? AND is_deleted_for_all = 0 ORDER BY id DESC LIMIT 1');
+            $lastStmt->execute([$conversationId]);
+            $last = $lastStmt->fetch();
+            if ($last) {
+                $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'conversations SET last_message_id = ?, last_message_at = ? WHERE id = ?')
+                    ->execute([(int)$last['id'], $last['created_at'], $conversationId]);
+            } else {
+                $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'conversations SET last_message_id = NULL, last_message_at = NULL WHERE id = ?')
+                    ->execute([$conversationId]);
+            }
+
             $pdo->commit();
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -320,6 +404,11 @@ class ConversationController
             }
             Response::json(['ok' => false, 'error' => 'حذف گفتگو ناموفق بود.'], 500);
         }
+
+        foreach ($mediaIds as $mediaId) {
+            MediaLifecycleService::deleteIfUnreferenced($config, $mediaId);
+        }
+        unset($conv);
         Response::json(['ok' => true]);
     }
 

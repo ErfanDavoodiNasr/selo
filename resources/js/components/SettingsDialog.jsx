@@ -24,6 +24,7 @@ export default function SettingsDialog({
     const [phone, setPhone] = useState(user?.phone || '');
     const [bio, setBio] = useState(user?.bio || '');
     const [password, setPassword] = useState('');
+    const [currentPassword, setCurrentPassword] = useState('');
     const [generatedPassword, setGeneratedPassword] = useState('');
     const [passwordSaved, setPasswordSaved] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -41,13 +42,17 @@ export default function SettingsDialog({
 
     async function handleSaveProfile(event) {
         event.preventDefault();
+        if (password !== '' && !currentPassword) {
+            onNotify?.('برای تغییر رمز عبور، رمز فعلی را وارد کنید.');
+            return;
+        }
         if (generatedPassword && password === generatedPassword && !passwordSaved) {
             onNotify?.('قبل از تغییر رمز عبور تایید کنید که رمز تولید شده را ذخیره کرده‌اید.');
             return;
         }
         setSaving(true);
         try {
-            await apiRequest('/me', {
+            const response = await apiRequest('/me', {
                 method: 'POST',
                 body: {
                     full_name: fullName,
@@ -55,12 +60,19 @@ export default function SettingsDialog({
                     email,
                     phone,
                     bio,
-                    password: password !== '' ? password : undefined
+                    password: password !== '' ? password : undefined,
+                    current_password: password !== '' ? currentPassword : undefined
                 }
             });
             setPassword('');
+            setCurrentPassword('');
             setGeneratedPassword('');
             setPasswordSaved(false);
+            if (response?.data?.reauth_required) {
+                onNotify?.('رمز عبور تغییر کرد. لطفاً دوباره وارد شوید.', 'success');
+                onLogout?.();
+                return;
+            }
             onNotify?.('اطلاعات کاربری با موفقیت بروزرسانی شد.', 'success');
             onUserUpdated();
         } catch (err) {
@@ -291,11 +303,16 @@ export default function SettingsDialog({
                             <hr className="u-divider"/>
 
                             <form onSubmit={handleSaveProfile} className="dialog-form">
+                                <label>رمز عبور فعلی (فقط هنگام تغییر رمز)
+                                    <input value={currentPassword} type="password"
+                                           onChange={(e) => setCurrentPassword(e.target.value)}
+                                           placeholder="رمز فعلی..." autoComplete="current-password"/>
+                                </label>
                                 <label>تغییر رمز عبور (خالی بگذارید تا بدون تغییر بماند)
                                     <input value={password} type="password" onChange={(e) => {
                                         setPassword(e.target.value);
                                         setPasswordSaved(false);
-                                    }} placeholder="رمز عبور جدید..."/>
+                                    }} placeholder="رمز عبور جدید..." autoComplete="new-password"/>
                                 </label>
                                 <div className="password-tools">
                                     <button type="button" className="tool-btn subtle" onClick={makeSettingsPassword}>
