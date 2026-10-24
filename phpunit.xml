@@ -6,4 +6,11 @@
             <directory>tests/Feature</directory>
         </testsuite>
     </testsuites>
+    <!-- Coverage: run phpunit with coverage-text when pcov/xdebug is installed (BUG-QA-002). -->
+    <source>
+        <include>
+            <directory>app/core</directory>
+            <directory>app/controllers</directory>
+        </include>
+    </source>
 </phpunit>
