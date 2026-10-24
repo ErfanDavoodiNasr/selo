@@ -1,0 +1,46 @@
+# SELO test databases — نه برای production
+# Usage:
+#   docker compose -f docker/docker-compose.test.yml up -d
+# MySQL 8 → 127.0.0.1:3307 (پیش‌فرض PHPUnit)
+# MariaDB  → 127.0.0.1:3308 (matrix سازگاری؛ وقتی image قابل pull باشد)
+
+services:
+  mysql8:
+    image: mysql:8.0
+    container_name: selo-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: selo_test_root
+      MYSQL_DATABASE: selo_test
+      MYSQL_USER: selo
+      MYSQL_PASSWORD: selo_test
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uselo", "-pselo_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mariadb:
+    image: mariadb:10.6
+    container_name: selo-mariadb
+    profiles: ["mariadb"]
+    ports:
+      - "3308:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: selo_test_root
+      MYSQL_DATABASE: selo_test
+      MYSQL_USER: selo
+      MYSQL_PASSWORD: selo_test
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uselo", "-pselo_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
