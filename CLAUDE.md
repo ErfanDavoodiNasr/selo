@@ -1,7 +1,7 @@
 # SELO (سلو) — راهنمای زنده برای Agentها
 
 Messenger خودمیزبان برای shared hosting.  
-**آخرین به‌روزرسانی:** 2026-10-24 · **نسخه تگ:** v1.3.0 · **ریپو:** https://github.com/ErfanDavoodiNasr/selo
+**آخرین به‌روزرسانی:** 2026-10-24 · **نسخه تگ:** v1.3.0 · **ریپو:** https://github.com/ErfanDavoodiNasr/selo · **شاخه محصول جاری:** `feat/selo-v2-polish`
 
 ---
 
@@ -247,11 +247,13 @@ bash scripts/check-claude-md.sh
 | 2026-10-24 | Vendor روی SanDisk | inode تمام → install خراب؛ کلون SSD | docs/qa/phase-0-baseline |
 | 2026-10-24 | Offline | فونت/emoji باید local بماند؛ CI: check-offline-compliance | `scripts/check-offline-compliance.php` |
 | 2026-10-24 | Delete-for-everyone | سطح conversation فقط پیام‌های خود caller را برای همه پاک می‌کند | README |
+| 2026-10-24 | محصول | WebRTC/WebPush-as-primary/E2EE کامل روی قیود هاست+ایران غیرعملی یا پرریسک؛ جایگزین درون‌برنامه | docs/product/roadmap.md |
 
 ---
 
 ## ۱۷) 📜 Changelog این فایل
 
+- 2026-10-24 — ارجاع `docs/product/audit.md` و `roadmap.md`؛ شاخه `feat/selo-v2-polish`.  
 - 2026-10-24 — ایجاد اولیه `CLAUDE.md` + ارجاع API کامل به `docs/reference/api-endpoints.md`.
 
 ---
@@ -262,5 +264,7 @@ bash scripts/check-claude-md.sh
 - `docs/reference/api-endpoints.md` — جدول API  
 - `docs/qa/` — ماتریس پوشش، bug-log، baseline QA  
 - `docs/perf/` — baseline/results پرفورمنس  
+- `docs/product/audit.md` — ممیزی کد/UX/gap (فاز ۰ محصول)  
+- `docs/product/roadmap.md` — اولویت QW/CORE/LONG (نیاز تأیید مالک برای فیچر)  
 - `THIRD_PARTY_NOTICES.md` — فونت/emoji  
 - `AGENTS.md` — اشاره‌گر به همین فایل  
