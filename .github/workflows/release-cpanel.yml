@@ -87,6 +87,12 @@ jobs:
             --exclude='storage/cache/*' \
             --exclude='storage/uploads/*' \
             --exclude='config/config.php' \
+            --exclude='CLAUDE.md' \
+            --exclude='AGENTS.md' \
+            --exclude='docs' \
+            --exclude='e2e' \
+            --exclude='vitest.config.js' \
+            --exclude='playwright.config.js' \
             ./ release/selo/
           mkdir -p release/selo/bootstrap/cache release/selo/storage/logs release/selo/storage/cache release/selo/storage/uploads/media
           touch release/selo/bootstrap/cache/.gitkeep release/selo/storage/cache/.gitkeep

@@ -1,0 +1,21 @@
+name: CLAUDE.md check
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+    paths:
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - 'docs/reference/**'
+      - 'routes/api.php'
+      - 'scripts/check-claude-md.sh'
+      - '.github/workflows/claude-md.yml'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate CLAUDE.md
+        run: bash scripts/check-claude-md.sh
