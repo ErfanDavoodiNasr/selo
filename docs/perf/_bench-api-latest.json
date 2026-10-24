@@ -1,0 +1,118 @@
+{
+    "base": "http:\/\/127.0.0.1:8088",
+    "runs": 11,
+    "at": "2026-10-24T19:53:32+00:00",
+    "results": [
+        {
+            "endpoint": "GET \/api\/me",
+            "status": 200,
+            "bytes": 208,
+            "latency_ms": {
+                "n": 11,
+                "min": 4.58,
+                "median": 5.66,
+                "p95": 6.18,
+                "p99": 6.18,
+                "max": 7.1,
+                "mean": 5.58
+            }
+        },
+        {
+            "endpoint": "GET \/api\/conversations",
+            "status": 200,
+            "bytes": 20677,
+            "latency_ms": {
+                "n": 11,
+                "min": 36.48,
+                "median": 37.97,
+                "p95": 41.03,
+                "p99": 41.03,
+                "max": 42.59,
+                "mean": 38.45
+            }
+        },
+        {
+            "endpoint": "GET \/api\/unread-count",
+            "status": 200,
+            "bytes": 71,
+            "latency_ms": {
+                "n": 11,
+                "min": 17.63,
+                "median": 19.46,
+                "p95": 22.47,
+                "p99": 22.47,
+                "max": 23.91,
+                "mean": 20.09
+            }
+        },
+        {
+            "endpoint": "GET \/api\/poll?last_message_id=0",
+            "status": 200,
+            "bytes": 35229,
+            "latency_ms": {
+                "n": 11,
+                "min": 196.71,
+                "median": 205.55,
+                "p95": 209.21,
+                "p99": 209.21,
+                "max": 212.38,
+                "mean": 204.3
+            }
+        },
+        {
+            "endpoint": "GET \/api\/users\/search?q=user",
+            "status": 200,
+            "bytes": 21,
+            "latency_ms": {
+                "n": 11,
+                "min": 4.53,
+                "median": 7.59,
+                "p95": 8.96,
+                "p99": 8.96,
+                "max": 10.1,
+                "mean": 6.96
+            }
+        },
+        {
+            "endpoint": "GET \/api\/groups\/search?q=Group",
+            "status": 200,
+            "bytes": 2607,
+            "latency_ms": {
+                "n": 11,
+                "min": 5.68,
+                "median": 6.24,
+                "p95": 6.79,
+                "p99": 6.79,
+                "max": 7.52,
+                "mean": 6.27
+            }
+        },
+        {
+            "endpoint": "GET \/api\/messages?conversation_id=1000&limit=50",
+            "status": 200,
+            "bytes": 31062,
+            "latency_ms": {
+                "n": 11,
+                "min": 7.49,
+                "median": 8.45,
+                "p95": 9.9,
+                "p99": 9.9,
+                "max": 10.4,
+                "mean": 8.66
+            }
+        },
+        {
+            "endpoint": "GET \/ (SPA shell)",
+            "status": 200,
+            "latency_ms": {
+                "n": 11,
+                "min": 2.63,
+                "median": 3.07,
+                "p95": 3.61,
+                "p99": 3.61,
+                "max": 3.62,
+                "mean": 3.12
+            }
+        }
+    ]
+}

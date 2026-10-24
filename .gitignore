@@ -25,8 +25,10 @@ public/assets/build/
 bootstrap/cache/*
 !bootstrap/cache/.gitkeep
 config/config.php
+config/config.perf.php
 config/*.local.php
 storage/logs/
+storage/perf-uploads/
 storage/cache/*
 !storage/cache/.gitkeep
 storage/framework/cache/*
