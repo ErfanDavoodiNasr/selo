@@ -1,7 +1,7 @@
 # SELO (سلو) — راهنمای زنده برای Agentها
 
 Messenger خودمیزبان برای shared hosting.  
-**آخرین به‌روزرسانی:** 2026-12-30 · **نسخه تگ:** v1.3.1 · **ریپو:** https://github.com/ErfanDavoodiNasr/selo · **شاخه محصول جاری:** `feat/selo-v2-polish`
+**آخرین به‌روزرسانی:** 2026-12-30 · **نسخه تگ:** v1.3.1 · **ریپو:** https://github.com/ErfanDavoodiNasr/selo · **شاخه محصول جاری:** `master`
 
 ---
 
