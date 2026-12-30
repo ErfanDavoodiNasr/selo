@@ -32,38 +32,61 @@
 ### BUG-DEP-001 — `composer audit` آسیب‌پذیری Critical روی `laravel/framework`
 - شدت: Critical (وابستگی؛ اثر روی SELO هنوز اثبات‌نشده)
 - مؤلفه: composer dependency
-- وضعیت: open
+- وضعیت: fixed (2026-12-30)
 - بازتولید: `composer audit` → exit 100؛ advisory TokenGuard auth bypass CVE-2026-114509 برای `<12.68.0`
 - واقعی: بسته آسیب‌پذیر در lockfile
-- مورد انتظار: بدون advisory critical یا اثبات صریح عدم‌استفاده از مسیر آسیب‌پذیر + ارتقا
-- ریشه: نسخه Laravel زیر آستانه وصله
-- تست regression: پس از ارتقا + تست auth موجود/جدید
+- مورد انتظار: بدون advisory قابل‌رفع در dependency tree
+- ریشه: lockfile قدیمی
+- رفع: Composer وابستگی‌ها را در محدودهٔ constraints به‌روز کرد؛ Laravel `12.62.0` → `12.78.0`.
+- تست regression: `composer audit` → `No security vulnerability advisories found`; PHPUnit `38 tests / 82 assertions`.
 - Commit رفع: —
-- یادداشت: SELO JWT سفارشی دارد؛ **ادعا نکن** بی‌اثر است تا فاز ۳ مسیر TokenGuard را در runtime رد/تأیید کند.
 
 ### BUG-DEP-002 — `npm audit` آسیب‌پذیری high/critical در درخت npm
 - شدت: High (و Critical در tooling)
 - مؤلفه: npm dependencies
-- وضعیت: open
+- وضعیت: fixed (2026-12-30)
 - بازتولید:
   - قبل از tooling فرانت: total 10 (high 8, critical 0)
   - بعد از افزودن Vitest/RTL/MSW/Playwright: total **13** (high 8, critical **2**)
   - criticalها: `vitest` (path traversal در mocker)، `tinypool` (prototype pollution → RCE) — **dev-only**
 - واقعی: audit قرمز
-- مورد انتظار: صفر critical/high در production bundle؛ برای devDeps یا ارتقا امن یا پذیرش ریسک مستند در CI
+- مورد انتظار: بدون advisory قابل‌رفع در dependency tree
 - ریشه: وابستگی‌های build/test قدیمی/آسیب‌پذیر
-- تست regression: `npm audit` در CI
+- رفع: Vitest به `^5.1.2` و jsdom به `^31.3.0` ارتقا یافت؛ `npm audit fix` اجرا شد.
+- تست regression: `npm audit --audit-level=low` → `found 0 vulnerabilities`
+- Commit رفع: —
+
+### BUG-DOM-001 — ویرایش بدون تغییر متن پیام خطا می‌داد
+- شدت: Medium
+- مؤلفه: `MessageController::edit`
+- وضعیت: fixed (2026-12-30؛ PHPUnit regression سبز)
+- بازتولید: متن موجود را با همان متن در `/api/messages/edit` ذخیره کن.
+- واقعی: PDO/MySQL برای UPDATE بدون تغییر `rowCount() === 0` می‌دهد و endpoint پیام را 422 رد می‌کرد.
+- مورد انتظار: متن یکسان موفق باشد؛ پیام حذف‌شده یا دیگر قابل ویرایش نباشد.
+- ریشه: تعبیر rowCount به‌عنوان تعداد ردیف‌های match شده.
+- تست regression: `MessageAuthzTest::testEditingMessageToItsCurrentTextSucceeds`
 - Commit رفع: —
 
 ### BUG-QA-001 — پوشش تست خودکار فرانت ناکافی
 - شدت: High (شکاف کیفیت)
 - مؤلفه: QA tooling
-- وضعیت: open (scaffold فاز ۰: Vitest/RTL/MSW/Playwright deps + ۳ تست smoke؛ پوشش واقعی فاز ۴ مانده)
+- وضعیت: in progress (Vitest/RTL/MSW/Playwright + ۹ تست در ۴ فایل؛ پوشش کامل UI و E2E هنوز مانده)
 - بازتولید: اکثر کامپوننت/هوک بدون تست
-- واقعی: ۳ تست Vitest
+- واقعی: ۹ تست Vitest؛ API refresh همزمان، menu کیبوردی و ویرایش پیام اضافه شدند.
 - مورد انتظار: پوشش فاز ۴
 - ریشه: tooling تازه scaffold شده
 - Commit رفع: (partial) فاز ۰
+
+### BUG-QA-005 — تست‌های تازهٔ backend در checkout فعلی اجرا نشده‌اند
+- شدت: Medium
+- مؤلفه: محیط تست / PHPUnit
+- وضعیت: fixed (2026-12-30)
+- بازتولید: `php` و `composer` روی host در PATH نبودند؛ تست‌ها با Docker اجرا شدند.
+- واقعی: PHP 8.2.37 + MySQL 8.0؛ **38 tests / 82 assertions passed**.
+- مورد انتظار: PHPUnit و PHPStan روی PHP 8.2.x + MySQL 8 سبز شوند.
+- ریشه: runtime/dependencies تست backend در محیط فعلی نصب نیست.
+- تست regression: `vendor/bin/phpunit` داخل `php:8.2-cli` و MySQL test service.
+- Commit رفع: —
 
 ### BUG-QA-002 — بدون driver پوشش کد PHP (pcov/xdebug)
 - شدت: Medium
@@ -94,13 +117,9 @@
 
 ---
 
-## شمارش فعلی
+## وضعیت فعلی
 
-| شدت | open | fixed |
-|---|---|---|
-| Critical | 1 (DEP-001) | 0 |
-| High | 3 | 0 |
-| Medium | 2 | 0 |
-| Low/Info | 1 | 0 |
-
-هیچ باگ محصولی هنوز با تست شکست‌خوردهٔ جدید در فاز ۰ اثبات و رفع نشده — فاز ۰ فقط شناخت و baseline است.
+- `BUG-DEP-001` با ارتقای Laravel/Symfony dependency tree و صفر شدن `composer audit` بسته شد.
+- `BUG-DEP-002` با صفر شدن `npm audit` بسته شد.
+- `BUG-DOM-001` با regression سبز در PHPUnit بسته شد.
+- پوشش frontend از ۳ به ۹ تست رسیده؛ شکاف E2E و پوشش بقیهٔ اجزا باقی است.

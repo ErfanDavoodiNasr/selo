@@ -387,10 +387,8 @@ export function useMessenger() {
             await loadMessages(activeChat);
             return;
         }
-        if (action === 'edit') {
-            const nextBody = window.prompt('متن جدید پیام:', message.body || '');
-            if (nextBody === null || nextBody.trim() === '') return;
-            await apiRequest('/messages/edit', {method: 'POST', body: {message_id: message.id, body: nextBody.trim()}});
+        if (action === 'save-edit') {
+            await apiRequest('/messages/edit', {method: 'POST', body: {message_id: message.id, body: message.body}});
             await loadMessages(activeChat);
             return;
         }

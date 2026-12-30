@@ -1,7 +1,7 @@
 # SELO (سلو) — راهنمای زنده برای Agentها
 
 Messenger خودمیزبان برای shared hosting.  
-**آخرین به‌روزرسانی:** 2026-10-24 · **نسخه تگ:** v1.3.0 · **ریپو:** https://github.com/ErfanDavoodiNasr/selo · **شاخه محصول جاری:** `feat/selo-v2-polish`
+**آخرین به‌روزرسانی:** 2026-12-30 · **نسخه تگ:** v1.3.1 · **ریپو:** https://github.com/ErfanDavoodiNasr/selo · **شاخه محصول جاری:** `feat/selo-v2-polish`
 
 ---
 
@@ -49,11 +49,11 @@ Messenger خودمیزبان برای shared hosting.
 | لایه | نسخه / نکته |
 |---|---|
 | PHP | `>=8.2 <8.3` — installed Laravel tests: 8.2.x |
-| Laravel | `^12` — installed **12.62.0** |
-| React / Vite | **19.2.6** / **8.0.14** (devDependencies؛ فقط build) |
+| Laravel | `^12` — installed **12.78.0**; `composer audit` clean |
+| React / Vite | **19.2.6** / **8.4.6** (devDependencies؛ فقط build) |
 | DB | MySQL 5.7+ / MariaDB 10.2+ (ادعای README) |
 | Ext | pdo_mysql, mbstring, json, openssl, fileinfo, gd |
-| Quality | PHPUnit 11, PHPStan level **3**, ESLint 9, Vitest 3 (scaffold) |
+| Quality | PHPUnit 11, PHPStan level **3**, ESLint 9, Vitest **5.1.2**, jsdom **31.3.0** |
 | Realtime | SSE (`/api/stream`) + poll (`/api/poll`) |
 
 ---
@@ -123,7 +123,7 @@ Media: POST /api/uploads -> GET /api/media/{id} (authz)
 ## ۸) فرانت‌اند
 
 - ورود: `resources/js/main.jsx` → `App.jsx` → `useMessenger` + realtime hooks  
-- API: `lib/api.js` (credentials, CSRF, یک‌بار refresh روی 401)  
+- API: `lib/api.js` (credentials, CSRF, یک refresh مشترک برای 401های همزمان)
 - UI: `components/*` · RTL/`lang=fa` در Blade  
 - Emoji: PNG محلی `public/emojis/` + `LocalEmojiPicker`  
 - SW: `public/sw.js` (precache asset؛ API را cache نکن)  
@@ -146,6 +146,7 @@ npm run dev               # Vite روی 127.0.0.1
 npm run build             # → public/assets/build/*
 npm run lint              # eslint resources/js
 npm run test:unit         # vitest
+npm audit                 # audit کل درخت npm؛ باید ۰ vulnerability باشد
 
 # backend quality (تأییدشده 2026-10-24)
 ./vendor/bin/phpunit
@@ -197,7 +198,7 @@ bash scripts/check-claude-md.sh
 |---|---|
 | Unit | `tests/Unit` (JWT, Validator, access, installer) |
 | Feature/HTTP | `tests/Feature` + `TestServer` روی PHP built-in |
-| Front | Vitest smoke (`resources/js/**/*.test.jsx`)؛ E2E Playwright scaffold |
+| Front | Vitest (`resources/js/**/*.test.{js,jsx}`)؛ E2E Playwright scaffold |
 | Static | PHPStan level 3 |
 
 **DoD تغییر:** تست مرتبط سبز؛ اگر رفتار امنیتی/قرارداد عوض شد تست جدید؛ `check-claude-md.sh` و در صورت نیاز offline-compliance؛ بدون تضعیف assertion.
@@ -232,10 +233,9 @@ bash scripts/check-claude-md.sh
 
 ## ۱۵) بدهی فنی / نقشه
 
-- ارتقای Laravel به‌خاطر advisoryهای `composer audit` (اثر TokenGuard روی SELO ⚠️ تأییدنشده — JWT سفارشی است).  
+- Playwright E2E واقعی و اجرای Apache/.htaccess در CI هنوز ناقص است.
 - Code-split فرانت، SVG icons، hash+immutable، بهینه poll/SSE: شاخه `perf/full-optimization`.  
 - PHPStan level بالاتر؛ coverage driver (pcov) روی محیط‌های dev.  
-- Playwright E2E واقعی هنوز ناقص است.
 
 ---
 
@@ -248,11 +248,14 @@ bash scripts/check-claude-md.sh
 | 2026-10-24 | Offline | فونت/emoji باید local بماند؛ CI: check-offline-compliance | `scripts/check-offline-compliance.php` |
 | 2026-10-24 | Delete-for-everyone | سطح conversation فقط پیام‌های خود caller را برای همه پاک می‌کند | README |
 | 2026-10-24 | محصول | WebRTC/WebPush-as-primary/E2EE کامل روی قیود هاست+ایران غیرعملی یا پرریسک؛ جایگزین درون‌برنامه | docs/product/roadmap.md |
+| 2026-12-30 | SQL update rows | `PDOStatement::rowCount()` در MySQL فقط ردیف تغییرکرده را می‌شمارد؛ ویرایش بدون تغییر باید وضعیت معتبر ردیف را جدا بررسی کند | `MessageController::edit` |
+| 2026-12-30 | Refresh concurrency | درخواست‌های همزمان 401 در کلاینت باید یک refresh مشترک داشته باشند تا چرخش refresh token دوباره‌کاری نشود | `resources/js/lib/api.js` |
 
 ---
 
 ## ۱۷) 📜 Changelog این فایل
 
+- 2026-12-30 — آماده‌سازی انتشار v1.3.1؛ تست‌های فرانت API/dialog، همگام‌سازی refresh، کنترل‌های دسترس‌پذیر و کاهش حرکت؛ ارتقای Vitest/jsdom و ثبت وضعیت audit.
 - 2026-10-24 — ارجاع `docs/product/audit.md` و `roadmap.md`؛ شاخه `feat/selo-v2-polish`.  
 - 2026-10-24 — ایجاد اولیه `CLAUDE.md` + ارجاع API کامل به `docs/reference/api-endpoints.md`.
 

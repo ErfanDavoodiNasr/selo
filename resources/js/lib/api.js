@@ -2,6 +2,8 @@ import {basePath} from './config.js';
 
 /** @typedef {import('./apiTypes.js').ApiResponse} ApiResponse */
 
+let refreshInFlight = null;
+
 export function csrfToken() {
     return document.cookie
         .split(';')
@@ -53,7 +55,14 @@ export async function apiRequest(path, options = {}, retry = true) {
     });
 
     if (response.status === 401 && retry && path !== '/token/refresh') {
-        const refreshed = await apiRequest('/token/refresh', {method: 'POST'}, false).catch(() => null);
+        if (!refreshInFlight) {
+            refreshInFlight = apiRequest('/token/refresh', {method: 'POST'}, false)
+                .catch(() => null)
+                .finally(() => {
+                    refreshInFlight = null;
+                });
+        }
+        const refreshed = await refreshInFlight;
         if (refreshed?.ok) {
             return apiRequest(path, options, false);
         }

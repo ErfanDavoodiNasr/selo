@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: selo_test_root
+          MYSQL_DATABASE: selo_test
+          MYSQL_USER: selo
+          MYSQL_PASSWORD: selo_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uselo -pselo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      SELO_TEST_DB_HOST: 127.0.0.1
+      SELO_TEST_DB_PORT: 3306
+      SELO_TEST_DB_NAME: selo_test
+      SELO_TEST_DB_USER: selo
+      SELO_TEST_DB_PASS: selo_test
+      SELO_TEST_DB_PREFIX: t_
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, gd, fileinfo
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Audit dependencies
+        run: |
+          composer audit
+          npm audit --audit-level=low
+      - name: Run backend tests
+        run: composer test
+      - name: Run PHPStan
+        run: composer analyse
+      - name: Run frontend checks
+        run: |
+          npm run lint
+          npm run test:unit
+          npm run build
+      - name: Check offline assets and agent guide
+        run: |
+          php scripts/check-offline-compliance.php
+          bash scripts/check-claude-md.sh

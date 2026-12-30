@@ -45,6 +45,24 @@ final class MessageAuthzTest extends HttpIntegrationTestCase
         self::assertSame(422, $response['status'], $response['body']);
     }
 
+    public function testEditingMessageToItsCurrentTextSucceeds(): void
+    {
+        $sender = Fixtures::createUser($this->pdo, $this->config, 'editunchanged');
+        $recipient = Fixtures::createUser($this->pdo, $this->config, 'editpeer');
+        $conversation = Fixtures::createConversation($this->pdo, $this->config, $sender, $recipient);
+        $message = Fixtures::sendDirectMessage($this->pdo, $this->config, $conversation, $sender, $recipient, 'unchanged text');
+
+        $response = $this->http->request(
+            'POST',
+            '/api/messages/edit',
+            ['message_id' => $message, 'body' => 'unchanged text'],
+            Auth::issueToken(['id' => $sender], $this->config)
+        );
+
+        self::assertSame(200, $response['status'], $response['body']);
+        self::assertSame('unchanged text', $response['json']['data']['body'] ?? null);
+    }
+
     public function testConversationDeleteForEveryoneOnlyDeletesCallersMessages(): void
     {
         $first = Fixtures::createUser($this->pdo, $this->config, 'deletefirst');

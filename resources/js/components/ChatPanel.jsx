@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import Icon from './Icon.jsx';
 import MessageBubble from './MessageBubble.jsx';
+import MessageEditDialog from './MessageEditDialog.jsx';
 import LocalEmojiPicker from './LocalEmojiPicker.jsx';
 import {UploadBar, UploadRing} from './UploadProgress.jsx';
 import {basePath} from '../lib/config.js';
@@ -39,6 +40,7 @@ export default function ChatPanel({
     const audioChunksRef = useRef([]);
     const timerRef = useRef(null);
     const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+    const [editingMessage, setEditingMessage] = useState(null);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({behavior: 'smooth', block: 'end'});
@@ -195,7 +197,7 @@ export default function ChatPanel({
                                    onForward={(m) => onMessageAction('forward', m)}
                                    onPin={(m) => onMessageAction('pin', m)}
                                    onReact={(m) => onMessageAction('react', m)}
-                                   onEdit={(m) => onMessageAction('edit', m)}
+                                   onEdit={setEditingMessage}
                                    onDeleteMe={(m) => onMessageAction('delete-me', m)}
                                    onDeleteAll={(m) => onMessageAction('delete-all', m)}/>
                 ))}
@@ -230,6 +232,12 @@ export default function ChatPanel({
                     <div className="empty-chat">اینجا هنوز پیامی نیست.</div>}
                 <div ref={bottomRef}/>
             </div>
+
+            <MessageEditDialog
+                message={editingMessage}
+                onClose={() => setEditingMessage(null)}
+                onSave={(body) => onMessageAction('save-edit', {id: editingMessage?.id, body})}
+            />
 
             <form className="composer" onSubmit={submit}>
                 <input

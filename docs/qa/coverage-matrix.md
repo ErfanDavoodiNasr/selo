@@ -3,7 +3,7 @@
 وضعیت‌ها: `none` | `partial` | `covered` | `manual-planned` | `blocked`  
 هدف فازهای بعد: هیچ خانه‌ای بدون توجیه `none` نماند.
 
-آخرین به‌روزرسانی: فاز ۰ (baseline). اعداد تست موجود از اجرای PHPUnit: **31 tests / 58 assertions**.
+آخرین به‌روزرسانی: **2026-12-30**. PHPUnit روی PHP 8.2.37 و MySQL 8.0: **38 tests / 82 assertions**. Vitest: **۹ تست** در ۴ فایل.
 
 ---
 
@@ -11,7 +11,7 @@
 
 | # | Method | Path | Controller | Unit | Integration | E2E | Manual | وضعیت فعلی / شواهد |
 |---|---|---|---|---|---|---|---|---|
-| 1 | POST | `/api/register` | AuthController::register | none | partial | none | planned | Feature: AuthSecurity / Adversarial بخشی |
+| 1 | POST | `/api/register` | AuthController::register | none | partial | none | planned | Feature: AuthSecurity؛ cookie/header regression افزوده شد |
 | 2 | POST | `/api/login` | AuthController::login | none | partial | none | planned | Feature: AuthSecurity |
 | 3 | POST | `/api/logout` | AuthController::logout | none | partial | none | planned | Feature جزئی |
 | 4 | POST | `/api/token/refresh` | AuthController::refresh | none | partial | none | planned | نیاز به reuse/race |
@@ -32,15 +32,15 @@
 | 19 | GET | `/api/groups/{slug}` | GroupController::info | none | partial | none | planned | |
 | 20 | PATCH | `/api/groups/{groupId}` | GroupController::update | none | none | none | planned | mass-assignment |
 | 21 | GET | `/api/conversations` | ConversationController::list | none | partial | none | planned | |
-| 22 | POST | `/api/conversations` | ConversationController::start | none | partial | none | planned | race دو طرفه |
+| 22 | POST | `/api/conversations` | ConversationController::start | none | partial | none | planned | تست برگشت شناسهٔ پایدار اضافه شد؛ race واقعی هنوز نیازمند اجرای چند اتصال است |
 | 23 | POST | `/api/conversations/saved` | ConversationController::saved | none | none | none | planned | uniqueness |
 | 24 | PATCH | `/api/conversations/settings` | ConversationController::updateSettings | none | none | none | planned | |
 | 25 | POST | `/api/conversations/delete-for-me` | ConversationController::deleteForMe | none | none | none | planned | |
 | 26 | POST | `/api/conversations/delete-for-everyone` | ConversationController::deleteForEveryone | none | none | none | planned | فقط پیام‌های خود |
 | 27 | GET | `/api/messages` | MessageController::list | none | partial | none | planned | MessageAuthz |
 | 28 | GET | `/api/unread-count` | MessageController::unreadCount | none | none | none | planned | concurrency |
-| 29 | POST | `/api/messages` | MessageController::send | none | partial | none | planned | empty/max/unicode |
-| 30 | POST | `/api/messages/edit` | MessageController::edit | none | none | none | planned | edit دیگران |
+| 29 | POST | `/api/messages` | MessageController::send | none | partial | none | planned | retry با client_id و مرز ۴۰۰۰ نویسه تست شد |
+| 30 | POST | `/api/messages/edit` | MessageController::edit | none | partial | none | planned | edit دیگران + ویرایش بدون تغییر regression دارد |
 | 31 | POST | `/api/messages/ack` | MessageController::ack | none | none | none | planned | ack دیگران |
 | 32 | POST | `/api/messages/mark-read` | MessageController::markRead | none | none | none | planned | |
 | 33 | GET | `/api/messages/status` | MessageController::status | none | none | none | planned | |
@@ -160,7 +160,8 @@
 | AuthScreen.jsx | none | none | planned | |
 | Sidebar.jsx | none | none | planned | |
 | ChatPanel.jsx | none | none | planned | |
-| MessageBubble.jsx | none | none | planned | XSS escape |
+| MessageBubble.jsx | partial | none | planned | XSS-safe text، aria menu، Escape؛ یک RTL test |
+| messenger.css | none | none | partial | حالت‌های hover/pressed/focus یکدست؛ reduced motion؛ بدون visual regression test |
 | SettingsDialog.jsx | none | none | planned | a11y focus trap |
 | UserProfileDialog.jsx | none | none | planned | |
 | GroupProfileDialog.jsx | none | none | planned | |
@@ -179,7 +180,7 @@
 | useRealtimeEvents.js | none | none | |
 | useRealtimePoll.js | none | none | cleanup/leak |
 | useRealtimeSse.js | none | none | reconnect backoff |
-| lib/api.js | none | none | 401→single refresh |
+| lib/api.js | partial | none | 401→single refresh برای درخواست‌های موازی با Vitest پوشش داده شد |
 | lib/apiTypes.js | none | none | |
 | lib/config.js | none | none | |
 | lib/notify.js | none | none | |
@@ -187,14 +188,15 @@
 | lib/serviceWorker.js | none | none | + `public/sw.js` |
 | utils/chat.js | none | none | |
 | utils/emoji.js | none | none | |
-| utils/messageBody.jsx | partial | none | Vitest smoke: empty/XSS-as-text/Persian+ZWNJ |
+| utils/messageBody.jsx | partial | none | Vitest: empty/XSS-as-text/Persian+ZWNJ |
+| components/MessageEditDialog.jsx | partial | none | ذخیره، خطای API، Escape، ورودی خالی |
 | utils/messagePreview.js | none | none | |
 | utils/messages.js | none | none | |
 | utils/password.js | none | none | |
 
 ### ابزار فرانت
 
-Vitest / RTL / MSW / Playwright / axe در `package.json` به‌عنوان **devDependencies** اضافه شدند (فاز ۰). پوشش واقعی هنوز ناچیز است؛ browser binaries Playwright نصب نشده.
+Vitest / RTL / MSW / Playwright / axe در `package.json` به‌عنوان **devDependencies** هستند. Vitest به 5.1.2 و jsdom به 31.3.0 ارتقا یافتند؛ `npm audit` صفر مورد گزارش می‌کند. browser binaries Playwright نصب نشده‌اند.
 
 ---
 
@@ -213,7 +215,7 @@ Vitest / RTL / MSW / Playwright / axe در `package.json` به‌عنوان **de
 | Secrets via web (config/vendor/storage/.git) | none | none | blocked/partial | نیاز Apache؛ PHP built-in server کافی نیست |
 | Installer lock after install | partial | none | planned | |
 | Log secret scrub / CRLF | none | none | planned | |
-| Dependency CVE | n/a | n/a | composer/npm audit ثبت شد | باز |
+| Dependency CVE | n/a | n/a | `npm audit --audit-level=low` و `composer audit` هر دو صفر |
 | DoS body/JSON depth/ReDoS | none | none | planned | |
 
 ---

@@ -43,4 +43,57 @@ final class AuthSecurityTest extends HttpIntegrationTestCase
         self::assertNotNull($rows[0]['revoked_at']);
         self::assertNull($rows[1]['revoked_at']);
     }
+
+    public function testCookieAuthenticatedWritesRequireMatchingCsrfToken(): void
+    {
+        $client = $this->register('csrfguard');
+
+        $missing = $client->request('POST', '/api/me', ['full_name' => 'Updated Name']);
+        self::assertSame(403, $missing['status'], $missing['body']);
+
+        $mismatched = $client->request(
+            'POST',
+            '/api/me',
+            ['full_name' => 'Updated Name'],
+            null,
+            ['X-CSRF-Token' => 'not-the-cookie-token']
+        );
+        self::assertSame(403, $mismatched['status'], $mismatched['body']);
+
+        $valid = $client->request(
+            'POST',
+            '/api/me',
+            [
+                'full_name' => 'Updated Name',
+                'username' => 'csrfguard',
+                'email' => 'csrfguard@gmail.com',
+            ],
+            null,
+            ['X-CSRF-Token' => (string)$client->csrf()]
+        );
+        self::assertSame(200, $valid['status'], $valid['body']);
+    }
+
+    public function testAuthCookiesAndApiResponsesHaveSecurityHeaders(): void
+    {
+        $client = new \Tests\Support\HttpClient();
+        $response = $client->request('POST', '/api/register', [
+            'full_name' => 'Cookie Guard',
+            'username' => 'cookieguard',
+            'email' => 'cookieguard@gmail.com',
+            'password' => 'Strong!Pass1',
+        ]);
+        self::assertSame(200, $response['status'], $response['body']);
+
+        $cookies = array_values(array_filter($response['headers'], static fn(string $line): bool => stripos($line, 'Set-Cookie:') === 0));
+        $cookieHeader = implode("\n", $cookies);
+        self::assertMatchesRegularExpression('/selo_token=.*HttpOnly.*SameSite=Lax/i', $cookieHeader);
+        self::assertMatchesRegularExpression('/selo_refresh=.*HttpOnly.*SameSite=Strict/i', $cookieHeader);
+        self::assertMatchesRegularExpression('/selo_csrf=.*SameSite=Lax/i', $cookieHeader);
+
+        $me = $client->request('GET', '/api/me');
+        $headers = implode("\n", $me['headers']);
+        self::assertStringContainsString('X-Content-Type-Options: nosniff', $headers);
+        self::assertStringContainsString("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'", $headers);
+    }
 }

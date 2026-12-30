@@ -58,6 +58,21 @@ textarea {
 
 button {
     cursor: pointer;
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease,
+        box-shadow 160ms ease, transform 160ms ease;
+}
+
+button:not(:disabled):active {
+    transform: translateY(1px);
+}
+
+:where(button, a, input, textarea, select):focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+}
+
+button:disabled {
+    cursor: not-allowed;
 }
 
 .material-symbols-rounded {
@@ -243,10 +258,12 @@ textarea:focus {
 
 .primary-btn {
     min-height: 46px;
+    padding: 0 18px;
     color: #fff;
     background: var(--blue);
-    border-radius: 8px;
+    border-radius: 10px;
     font-weight: 800;
+    box-shadow: 0 2px 8px rgba(36, 129, 215, 0.18);
 }
 
 .primary-btn:hover,
@@ -312,7 +329,7 @@ textarea:focus {
     height: 42px;
     color: var(--muted);
     background: transparent;
-    border-radius: 8px;
+    border-radius: 12px;
 }
 
 .icon-btn:hover {
@@ -763,9 +780,14 @@ textarea:focus {
 }
 
 .sender-name {
+    width: max-content;
+    border: 0;
+    padding: 0;
     color: var(--blue);
+    background: transparent;
     font-size: 12px;
     font-weight: 800;
+    text-align: start;
 }
 
 .reply-preview,
@@ -1027,7 +1049,7 @@ textarea:focus {
     padding: 18px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 16px;
     box-shadow: var(--shadow);
 }
 
@@ -1035,6 +1057,52 @@ textarea:focus {
     display: flex;
     align-items: center;
     justify-content: space-between;
+}
+
+.message-edit-dialog {
+    width: min(100%, 520px);
+    gap: 16px;
+    border-radius: 16px;
+}
+
+.message-edit-dialog textarea {
+    min-height: 150px;
+    max-height: min(48vh, 360px);
+    resize: vertical;
+    line-height: 1.7;
+}
+
+.message-edit-dialog .edit-error {
+    margin: -4px 0 0;
+    color: var(--danger);
+    font-size: 13px;
+}
+
+.message-edit-dialog footer {
+    display: flex;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.message-edit-dialog footer button {
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--ink);
+    background: var(--panel-soft);
+    font-weight: 700;
+}
+
+.message-edit-dialog footer .primary-btn {
+    border-color: var(--blue);
+    color: #fff;
+    background: var(--blue);
+}
+
+.message-edit-dialog footer button:disabled {
+    cursor: wait;
+    opacity: 0.65;
 }
 
 @media (max-width: 992px) {
@@ -1842,4 +1910,15 @@ body[data-theme='dark'] .chat-header {
     font-size: 12px;
     color: var(--muted);
     font-weight: bold;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

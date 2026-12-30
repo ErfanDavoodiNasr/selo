@@ -27,13 +27,10 @@ npm run test:unit
 echo "==> Production build"
 npm run build
 
-echo "==> Audits (informational exit captured)"
-set +e
+echo "==> Composer audit"
 composer audit
-COMPOSER_AUDIT_EC=$?
-npm audit
-NPM_AUDIT_EC=$?
-set -e
+echo "==> npm audit"
+npm audit --audit-level=low
 
-echo "Done. composer audit exit=${COMPOSER_AUDIT_EC} npm audit exit=${NPM_AUDIT_EC}"
+echo "All gated checks passed."
 echo "Playwright E2E: not gated here until Phase 4 (npx playwright test)."

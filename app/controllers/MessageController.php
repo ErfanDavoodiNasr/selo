@@ -310,7 +310,15 @@ class MessageController
         $update = $pdo->prepare('UPDATE ' . $config['db']['prefix'] . 'messages SET body = ? WHERE id = ? AND sender_id = ? AND type = ? AND is_deleted_for_all = 0');
         $update->execute([$body, $messageId, (int)$user['id'], 'text']);
         if ((int)$update->rowCount() === 0) {
-            Response::json(['ok' => false, 'error' => 'این پیام قابل ویرایش نیست.'], 422);
+            // MySQL reports zero changed rows when the submitted text is already
+            // stored. Verify the row still satisfies the edit constraints so an
+            // unchanged edit succeeds without masking a concurrent deletion.
+            $stillEditable = $pdo->prepare('SELECT 1 FROM ' . $config['db']['prefix'] . 'messages
+                WHERE id = ? AND sender_id = ? AND type = ? AND is_deleted_for_all = 0 AND body = ? LIMIT 1');
+            $stillEditable->execute([$messageId, (int)$user['id'], 'text', $body]);
+            if (!$stillEditable->fetchColumn()) {
+                Response::json(['ok' => false, 'error' => 'این پیام قابل ویرایش نیست.'], 422);
+            }
         }
 
         Response::json([

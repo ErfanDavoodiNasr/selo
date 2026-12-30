@@ -24,6 +24,7 @@ export default function MessageBubble({
     const mine = Number(message.sender_id) === Number(currentUserId);
     const media = message.media || message.attachments?.[0]?.media;
     const canDeleteForEveryone = mine && chatType !== 'saved';
+    const menuId = `message-menu-${message.id || message.client_id || 'draft'}`;
 
     function run(action) {
         setMenuOpen(false);
@@ -53,17 +54,29 @@ export default function MessageBubble({
         return () => document.removeEventListener('pointerdown', handleClick);
     }, [menuOpen]);
 
+    useEffect(() => {
+        if (!menuOpen) return undefined;
+
+        function handleEscape(event) {
+            if (event.key === 'Escape') setMenuOpen(false);
+        }
+
+        document.addEventListener('keydown', handleEscape);
+        return () => document.removeEventListener('keydown', handleEscape);
+    }, [menuOpen]);
+
     // Check if body is ONLY emojis
     const isOnlyEmojis = message.body && message.body.replace(emojiRegex(), '').trim() === '';
 
     return (
         <article className={`message ${mine ? 'outgoing' : 'incoming'} ${isOnlyEmojis ? 'only-emojis' : ''}`}>
             <button ref={triggerRef} type="button" className="message-menu-trigger" title="گزینه‌های پیام"
-                    onClick={toggleMenu}>
+                    aria-label="گزینه‌های پیام" aria-haspopup="menu" aria-expanded={menuOpen}
+                    aria-controls={menuOpen ? menuId : undefined} onClick={toggleMenu}>
                 <Icon name="more_vert"/>
             </button>
             {menuOpen && (
-                <div className={`message-menu ${menuAbove ? 'menu-above' : ''}`} role="menu">
+                <div id={menuId} className={`message-menu ${menuAbove ? 'menu-above' : ''}`} role="menu" aria-label="گزینه‌های پیام">
                     <button type="button" role="menuitem" onClick={() => run(onReply)}><Icon
                         name="reply"/><span>ریپلای</span></button>
                     <button type="button" role="menuitem" onClick={() => run(onPin)}><Icon name="push_pin"/><span>پین پیام</span>
@@ -94,9 +107,9 @@ export default function MessageBubble({
                 </div>
             )}
             {!mine && (
-                <div className="sender-name u-cursor-pointer" onClick={() => onUserClick(message.sender_id)}>
+                <button className="sender-name u-cursor-pointer" type="button" onClick={() => onUserClick(message.sender_id)}>
                     {message.sender_name}
-                </div>
+                </button>
             )}
             {message.forwarded_from_message_id && message.forwarded_from_sender_name && (
                 <div className="forward-preview">فوروارد شده از {message.forwarded_from_sender_name}</div>
@@ -110,7 +123,7 @@ export default function MessageBubble({
                             className="message-image"
                             src={apiUrl(`/media/${media.id}`)}
                             alt={media.original_name}
-                            onClick={() => window.open(apiUrl(`/media/${media.id}`), '_blank')}
+                            onClick={() => window.open(apiUrl(`/media/${media.id}`), '_blank', 'noopener,noreferrer')}
                         />
                     )}
                     {media.type === 'video' && (
